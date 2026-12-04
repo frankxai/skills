@@ -105,6 +105,19 @@ node scripts/audit-skill.mjs <skill-dir> [--receipt <path>] [--require-receipt] 
 
 Verify the script itself with `node --test scripts/audit-skill.test.mjs`.
 
+## Inputs & Outputs
+
+- **Inputs:** Skill directory (`SKILL.md`, `evals/`, `scripts/`) and optional `receipts/ablation.receipt.json`.
+- **Outputs:** JSON or text audit report covering static security, Turn-0 token budget, decay guard, and independent two-arm ablation status.
+
+## Permission & Safety Boundaries
+
+- Read-only local inspection; `--require-receipt` fails closed (`exit 1` or `2`) when receipts are missing, expired, or self-graded (`makerModel === graderModel`).
+
+## Evidence & Failure Handling
+
+- Require independent cross-model grading and `securityCritical === 0` for any `passed` ablation claim; exit `2` on malformed JSON or missing directories.
+
 ## Do not
 
 - Do not run paid two-arm ablation before Step 1 and Step 2 pass locally.

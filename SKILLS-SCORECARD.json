@@ -7,10 +7,10 @@
     "skillsWithUnitTests": 5,
     "unitTestsPassed": 145,
     "unitTestsFailed": 0,
-    "skillsWithEvals": 6,
-    "totalEvalCases": 31,
+    "skillsWithEvals": 16,
+    "totalEvalCases": 51,
     "skillsWithAblationReceipt": 0,
-    "totalTurn0Tokens": 1469
+    "totalTurn0Tokens": 868
   },
   "skills": [
     {
@@ -19,14 +19,14 @@
       "slug": "claude-md",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 138,
-      "bodyLines": 113,
+      "turn0Tokens": 45,
+      "bodyLines": 129,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -35,14 +35,14 @@
       "slug": "claude-sdk",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 38,
-      "bodyLines": 653,
+      "turn0Tokens": 42,
+      "bodyLines": 420,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -53,12 +53,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 38,
-      "bodyLines": 292,
+      "turn0Tokens": 44,
+      "bodyLines": 307,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -69,12 +69,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 37,
-      "bodyLines": 438,
+      "turn0Tokens": 42,
+      "bodyLines": 453,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -83,14 +83,14 @@
       "slug": "mcp-2025-patterns",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 51,
-      "bodyLines": 534,
+      "turn0Tokens": 40,
+      "bodyLines": 353,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -101,12 +101,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 38,
-      "bodyLines": 467,
+      "turn0Tokens": 44,
+      "bodyLines": 482,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -115,9 +115,9 @@
       "slug": "mcp-least-privilege",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 156,
+      "turn0Tokens": 54,
       "bodyLines": 101,
       "unitTestFiles": [
         "scripts/probe-mcp-auth.test.mjs"
@@ -135,12 +135,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 37,
-      "bodyLines": 148,
+      "turn0Tokens": 44,
+      "bodyLines": 164,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -149,9 +149,9 @@
       "slug": "agent-stop-conditions",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 150,
+      "turn0Tokens": 50,
       "bodyLines": 104,
       "unitTestFiles": [
         "tests/check-stop-config.test.mjs",
@@ -168,14 +168,14 @@
       "slug": "agentic-orchestration",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 38,
-      "bodyLines": 531,
+      "turn0Tokens": 49,
+      "bodyLines": 319,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -184,9 +184,9 @@
       "slug": "fail-closed-eval-gate",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 170,
+      "turn0Tokens": 48,
       "bodyLines": 122,
       "unitTestFiles": [
         "scripts/delta-gate.test.mjs"
@@ -221,7 +221,7 @@
       "warnings": 0,
       "staticSecurity": "pass",
       "turn0Tokens": 95,
-      "bodyLines": 103,
+      "bodyLines": 116,
       "unitTestFiles": [
         "scripts/audit-skill.test.mjs"
       ],
@@ -236,9 +236,9 @@
       "slug": "tool-allowlist",
       "valid": true,
       "errors": 0,
-      "warnings": 1,
+      "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 191,
+      "turn0Tokens": 46,
       "bodyLines": 141,
       "unitTestFiles": [
         "scripts/lint-policy.test.mjs",
@@ -257,12 +257,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 110,
-      "bodyLines": 74,
+      "turn0Tokens": 43,
+      "bodyLines": 89,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -274,11 +274,11 @@
       "warnings": 0,
       "staticSecurity": "pass",
       "turn0Tokens": 87,
-      "bodyLines": 37,
+      "bodyLines": 48,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     }
   ]

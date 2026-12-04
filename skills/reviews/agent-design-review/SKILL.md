@@ -1,6 +1,6 @@
 ---
 name: agent-design-review
-description: Use when the user asks to review, grill, pressure-test, or sanity-check an AI agent or multi-agent system design before building it — triggers include "grill me on my design", "design review", "review my agent architecture", "is this architecture sound", "pressure-test this before I build". Interrogates the design against the four failure modes that kill enterprise agent initiatives and returns a go / no-go verdict with ranked fixes.
+description: "Pressure-test AI agent architectures across orchestration, memory, integration, and cost before building. Not for line-by-line code security audits or model-tier lookups."
 metadata:
   version: "1.0.0"
 ---
@@ -78,3 +78,18 @@ CALL: build / fix-first / rethink — <one honest sentence>
 - Cite the failure mode by name — the user should leave knowing which of the four they're exposed to.
 - No participation trophies. If three modes are RED, the call is "rethink," and you say so.
 - End with the go/no-go. A review with no verdict is just conversation.
+
+## Inputs & Outputs
+
+- **Inputs:** System specification, architecture diagram, or proposed agent workflow description (requires target workload and tool boundaries).
+- **Outputs:** Four-mode RED/YELLOW/GREEN scorecard, top 3 blast-radius fixes, and a final `build` / `fix-first` / `rethink` verdict.
+
+## When NOT to use
+
+- Do not use for single-file code bugs, CSS/UI styling, or MCP OAuth endpoint probing (`mcp-least-privilege`).
+
+## Permission, Evidence & Failure Handling
+
+- **Permission & blast-radius boundaries:** Flag un-scoped SSH/shell access, missing human approval gates on spend/publish, and missing `maxTurns`/`maxBudgetUsd` caps as RED.
+- **Evidence requirements:** Every GREEN rating must cite concrete mechanisms (files, schemas, retry/idempotency rules, or cost bounds) rather than intentions.
+- **Failure handling:** When the design spec is missing or vague, stop and surface missing prerequisites as findings instead of inventing architecture assumptions.

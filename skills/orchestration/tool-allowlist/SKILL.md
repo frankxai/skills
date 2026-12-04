@@ -1,6 +1,6 @@
 ---
 name: tool-allowlist
-description: Use when deciding which tools an AI agent may call, writing or reviewing a Claude Code permissions block (allow, ask, deny in settings.json), scoping Bash, file read, file edit, web fetch or MCP tool access for one task, or after an agent ran a command it should not have. Triggers on "tool allowlist", "least privilege for my agent", "lock down Claude Code permissions", "what should go in permissions.allow", "default deny tools", "review my settings.json permissions". Ships a linter that fails blocklist keys, wildcard and credential-leaking policies, and a converter to Claude Code permissions. Do not use for choosing or scoping MCP server credentials (use mcp-least-privilege), for OS-level sandbox configuration, or for general prompt-injection defence.
+description: "Write and lint default-deny agent tool allowlists and convert them to Claude Code permissions. Not for scoping MCP server OAuth credentials (use mcp-least-privilege) or OS sandboxes."
 ---
 
 # Tool allowlist

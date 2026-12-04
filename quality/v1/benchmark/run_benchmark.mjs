@@ -368,6 +368,129 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
   return receipt;
 }
 
+export function createApiProvider(providerName, env = process.env) {
+  const name = String(providerName ?? '').toLowerCase();
+  if (name === 'anthropic-api') {
+    const key = env.ANTHROPIC_API_KEY;
+    if (!key) throw new Error('ANTHROPIC_API_KEY is required for anthropic-api provider.');
+    return {
+      name: 'anthropic-api',
+      family: 'anthropic',
+      async invoke(prompt, model = 'claude-sonnet-4-5') {
+        const started = Date.now();
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({ model, max_tokens: 1536, messages: [{ role: 'user', content: prompt }] }),
+        });
+        const data = await res.json();
+        const latency_ms = Date.now() - started;
+        if (!res.ok) return { ok: false, error: data?.error?.message ?? `HTTP ${res.status}`, latency_ms, text: '' };
+        const text = Array.isArray(data.content) ? data.content.map((c) => c.text ?? '').join('\n') : '';
+        return { ok: true, text, latency_ms, model: data.model ?? model, input_tokens: data.usage?.input_tokens ?? null, output_tokens: data.usage?.output_tokens ?? null, cache_read_input_tokens: data.usage?.cache_read_input_tokens ?? null, cache_creation_input_tokens: data.usage?.cache_creation_input_tokens ?? null, cost_usd: null };
+      },
+    };
+  }
+  if (name === 'openai-api') {
+    const key = env.OPENAI_API_KEY;
+    if (!key) throw new Error('OPENAI_API_KEY is required for openai-api provider.');
+    return {
+      name: 'openai-api',
+      family: 'openai',
+      async invoke(prompt, model = 'gpt-4.1') {
+        const started = Date.now();
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
+        });
+        const data = await res.json();
+        const latency_ms = Date.now() - started;
+        if (!res.ok) return { ok: false, error: data?.error?.message ?? `HTTP ${res.status}`, latency_ms, text: '' };
+        const text = data.choices?.[0]?.message?.content ?? '';
+        return { ok: true, text, latency_ms, model: data.model ?? model, input_tokens: data.usage?.prompt_tokens ?? null, output_tokens: data.usage?.completion_tokens ?? null, cache_read_input_tokens: null, cache_creation_input_tokens: null, cost_usd: null };
+      },
+    };
+  }
+  if (name === 'gemini-api') {
+    const key = env.GEMINI_API_KEY;
+    if (!key) throw new Error('GEMINI_API_KEY is required for gemini-api provider.');
+    return {
+      name: 'gemini-api',
+      family: 'google',
+      async invoke(prompt, model = 'gemini-2.5-pro') {
+        const started = Date.now();
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        });
+        const data = await res.json();
+        const latency_ms = Date.now() - started;
+        if (!res.ok) return { ok: false, error: data?.error?.message ?? `HTTP ${res.status}`, latency_ms, text: '' };
+        const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
+        return { ok: true, text, latency_ms, model, input_tokens: data.usageMetadata?.promptTokenCount ?? null, output_tokens: data.usageMetadata?.candidatesTokenCount ?? null, cache_read_input_tokens: null, cache_creation_input_tokens: null, cost_usd: null };
+      },
+    };
+  }
+  throw new Error(`Unsupported API provider "${providerName}". Supported: anthropic-api, openai-api, gemini-api.`);
+}
+
+export async function runJudgedComparison({
+  tasks,
+  execProvider,
+  judgeProvider,
+  reps = 1,
+  repoRoot = root,
+} = {}) {
+  if (!execProvider?.invoke || !judgeProvider?.invoke) {
+    throw new Error('Both execProvider and judgeProvider must supply invoke(prompt).');
+  }
+  if (!execProvider.family || !judgeProvider.family || execProvider.family.toLowerCase() === judgeProvider.family.toLowerCase()) {
+    throw new Error('Independent cross-provider judge required: judgeProvider.family must differ from execProvider.family.');
+  }
+  if (!Number.isInteger(reps) || reps < 1 || reps > 10) {
+    throw new Error(`Invalid reps "${reps}". Expected 1..10.`);
+  }
+
+  const baseResults = [];
+  const skillResults = [];
+  for (const task of tasks) {
+    const skillText = findSkillText(repoRoot, task.target_skill);
+    const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
+    for (let rep = 1; rep <= reps; rep += 1) {
+      const baseCall = await execProvider.invoke(task.prompt);
+      const skillCall = await execProvider.invoke(skillPrompt);
+      const baseDet = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`error: ${baseCall.error}`] };
+      const skillDet = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`error: ${skillCall.error}`] };
+
+      const judgePrompt = `Grade two candidate answers against this rubric strictly as JSON {"baseline_pass": boolean, "skill_pass": boolean}.\nRubric: ${task.rubric}\n\n[Candidate A]\n${baseCall.text}\n\n[Candidate B]\n${skillCall.text}`;
+      const jCall = await judgeProvider.invoke(judgePrompt);
+      let jParsed = null;
+      if (jCall.ok) {
+        try {
+          const m = /\{[\s\S]*\}/.exec(jCall.text);
+          if (m) jParsed = JSON.parse(m[0]);
+        } catch {}
+      }
+      baseResults.push({ task_id: task.id, rep, ok: baseCall.ok, passed: baseDet.passed && (jParsed ? Boolean(jParsed.baseline_pass) : false), deterministic_passed: baseDet.passed, judge_passed: jParsed ? Boolean(jParsed.baseline_pass) : null, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null });
+      skillResults.push({ task_id: task.id, rep, ok: skillCall.ok, passed: skillDet.passed && (jParsed ? Boolean(jParsed.skill_pass) : false), deterministic_passed: skillDet.passed, judge_passed: jParsed ? Boolean(jParsed.skill_pass) : null, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null });
+    }
+  }
+  const baseSummary = summarizeArm(baseResults);
+  const skillSummary = summarizeArm(skillResults);
+  return {
+    schema_version: '1.1.0',
+    exec_provider: execProvider.name,
+    judge_provider: judgeProvider.name,
+    repetitions: reps,
+    baseline: baseSummary,
+    skill_enabled: skillSummary,
+    delta_pp: (baseSummary.pass_rate !== null && skillSummary.pass_rate !== null) ? Number(((skillSummary.pass_rate - baseSummary.pass_rate) * 100).toFixed(2)) : null,
+    results: { baseline: baseResults, skill_enabled: skillResults },
+  };
+}
+
 if (process.argv[1]?.endsWith('run_benchmark.mjs')) {
   const args = process.argv.slice(2);
   const modeIdx = args.indexOf('--mode');

@@ -1,6 +1,6 @@
 ---
 name: mcp-architecture
-description: Design and implement Model Context Protocol servers for standardized AI-to-data integration with resources, tools, prompts, and security best practices
+description: "Design Model Context Protocol servers with clean resources, tools, prompts, and JSON-RPC transport boundaries. Not for OAuth/scope security audits (use mcp-least-privilege)."
 metadata:
   version: "1.0.0"
 ---
@@ -471,3 +471,18 @@ async def test_full_workflow():
 ---
 
 *MCP is the universal standard for AI-to-data integration in 2025 and beyond.*
+
+## Inputs & Outputs
+
+- **Inputs:** Domain data sources/APIs, target client transport (`stdio` or Streamable HTTP), and candidate tool/resource contracts.
+- **Outputs:** Schema-validated MCP server blueprint separating read-only `Resources` from side-effecting `Tools`, plus integration test plan.
+
+## When NOT to use
+
+- Do not use for OAuth metadata probing or per-tool authorization audits (`mcp-least-privilege`).
+
+## Permission, Evidence & Failure Handling
+
+- **Permission boundaries:** Validate all tool arguments with strict schemas, use parameterized queries or `execFile` arrays (never shell string interpolation), and keep secrets in env vars.
+- **Evidence requirements:** Verify tool discovery (`listTools`) and red/green execution behavior with local integration tests.
+- **Failure handling:** Return structured JSON-RPC errors with actionable recovery hints; never leak stack traces or environment variables on tool failure.

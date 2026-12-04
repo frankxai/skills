@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "repo": "frankxai/skills",
+  "commit_sha": "b5bdfecb863d454f43d69863c0b800207367c161",
+  "generated_at": "2026-12-04T23:05:15.000Z",
+  "sandbox_only": true,
+  "live_home_dirs_modified": false,
+  "targets": {
+    "gemini": {
+      "status": "VERIFIED_LIVE_CLI_ROUNDTRIP",
+      "skill": "run-receipt",
+      "cli_version": "0.60.0",
+      "install_exit": 0,
+      "hash_matched": true,
+      "listed_in_workspace": true,
+      "uninstall_exit": 0,
+      "removed_cleanly": true
+    },
+    "opencode": {
+      "status": "VERIFIED_WORKSPACE_LAYOUT_AND_CLI",
+      "cli_version": "opencode v2.2.5",
+      "checks": [
+        {
+          "skill": "run-receipt",
+          "valid": true,
+          "hash_matched": true,
+          "removed_cleanly": true
+        },
+        {
+          "skill": "fail-closed-eval-gate",
+          "valid": true,
+          "hash_matched": true,
+          "removed_cleanly": true
+        }
+      ]
+    },
+    "hermes": {
+      "status": "VERIFIED_WORKSPACE_LAYOUT_AND_CLI",
+      "cli_version": "Hermes Agent v0.21.3 (2026.9.14) · upstream 69fd61b0",
+      "checks": [
+        {
+          "skill": "run-receipt",
+          "valid": true,
+          "hash_matched": true,
+          "removed_cleanly": true
+        },
+        {
+          "skill": "fail-closed-eval-gate",
+          "valid": true,
+          "hash_matched": true,
+          "removed_cleanly": true
+        }
+      ]
+    }
+  },
+  "summary": {
+    "total_probed": 3,
+    "passed": 3
+  }
+}

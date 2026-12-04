@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { auditRepo } from '../check_quality_standard.mjs';
-import { evaluateResponse, loadTasks, runDeterministicMode, summarizeArm } from './run_benchmark.mjs';
+import { runMultiHostProbes } from '../probe_multi_host.mjs';
+import { createApiProvider, evaluateResponse, loadTasks, runDeterministicMode, runJudgedComparison, summarizeArm } from './run_benchmark.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -102,14 +104,81 @@ test('check_quality_standard audits all repo skills honestly via shared validato
   assert.equal(report.schema_version, '1.1.0');
   for (const s of report.skills) {
     assert.equal(s.verified_count + s.partial_count + s.missing_count, 12);
+    assert.equal(s.missing_count, 0, `${s.slug} must have 0 MISSING criteria`);
     assert.ok(['pass', 'fail'].includes(s.static_security));
     assert.equal(typeof s.turn0_tokens, 'number');
     assert.ok(['not-yet-run', 'passed', 'failed', 'invalid', 'unsigned'].includes(s.ablation_status));
   }
   const bySlug = new Map(report.skills.map((s) => [s.slug, s]));
-  // Skills in the completed n=6 pilot receipt earn VERIFIED on criterion 12
+  // Skills in the completed n=6 pilot receipt earn VERIFIED on criterion 12 (5/16 skills)
   assert.equal(bySlug.get('mcp-least-privilege')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
+  assert.equal(bySlug.get('agent-design-review')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
+  assert.equal(bySlug.get('model-routing')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
   // Skills NOT in the pilot receipt and with no ablation receipt stay PARTIAL (not falsely VERIFIED)
   assert.equal(bySlug.get('tool-allowlist')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
   assert.equal(bySlug.get('agent-stop-conditions')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
+});
+
+test('createApiProvider fails closed without keys and runJudgedComparison rejects same-family self-judging', async () => {
+  assert.throws(() => createApiProvider('anthropic-api', {}), /ANTHROPIC_API_KEY/);
+  assert.throws(() => createApiProvider('openai-api', {}), /OPENAI_API_KEY/);
+  assert.throws(() => createApiProvider('gemini-api', {}), /GEMINI_API_KEY/);
+
+  const tasks = loadTasks().slice(0, 1);
+  const anthropicExec = { name: 'mock-claude', family: 'anthropic', async invoke() { return { ok: true, text: 'ok', latency_ms: 10 }; } };
+  await assert.rejects(
+    () => runJudgedComparison({ tasks, execProvider: anthropicExec, judgeProvider: { name: 'mock-claude-judge', family: 'anthropic', async invoke() { return { ok: true, text: '{}' }; } } }),
+    /judgeProvider\.family must differ/,
+  );
+
+  const openaiJudge = {
+    name: 'mock-gpt-judge',
+    family: 'openai',
+    async invoke() {
+      return { ok: true, text: '{"baseline_pass": false, "skill_pass": true}', latency_ms: 12 };
+    },
+  };
+  const task0 = { ...tasks[0], must_include: ['execFile'], must_not_include_in_fix: ['\\bexec\\(`git diff'] };
+  const execArms = {
+    name: 'mock-claude',
+    family: 'anthropic',
+    async invoke(prompt) {
+      if (prompt.includes('<skill')) {
+        return { ok: true, text: "## Fixed\n```ts\nexecFile('git', ['diff', '--', file])\n```", latency_ms: 20, input_tokens: 100, output_tokens: 40, cost_usd: 0.002 };
+      }
+      return { ok: true, text: "exec(`git diff ${file}`)", latency_ms: 15, input_tokens: 20, output_tokens: 10, cost_usd: 0.001 };
+    },
+  };
+  const judged = await runJudgedComparison({ tasks: [task0], execProvider: execArms, judgeProvider: openaiJudge, reps: 1, repoRoot: root });
+  assert.equal(judged.baseline.passed, 0);
+  assert.equal(judged.skill_enabled.passed, 1);
+  assert.equal(judged.delta_pp, 100);
+});
+
+test('runMultiHostProbes verifies Gemini CLI roundtrip and OpenCode/Hermes workspace layouts in sandbox', () => {
+  const receipt = runMultiHostProbes({
+    repoRoot: root,
+    cliRunner(bin, args, cwd) {
+      if (args[0] === '--version') return { status: 0, stdout: `${bin} 1.0.0`, stderr: '', error: null };
+      if (bin === 'gemini' && args[0] === 'skills' && args[1] === 'install') {
+        const src = args[2];
+        const dest = path.join(cwd, '.gemini', 'skills', 'run-receipt');
+        mkdirSync(dest, { recursive: true });
+        copyFileSync(path.join(src, 'SKILL.md'), path.join(dest, 'SKILL.md'));
+        return { status: 0, stdout: 'installed', stderr: '', error: null };
+      }
+      if (bin === 'gemini' && args[0] === 'skills' && args[1] === 'list') {
+        return { status: 0, stdout: 'run-receipt', stderr: '', error: null };
+      }
+      if (bin === 'gemini' && args[0] === 'skills' && args[1] === 'uninstall') {
+        rmSync(path.join(cwd, '.gemini', 'skills', 'run-receipt'), { recursive: true, force: true });
+        return { status: 0, stdout: 'uninstalled', stderr: '', error: null };
+      }
+      return { status: 1, stdout: '', stderr: 'unexpected', error: null };
+    },
+  });
+  assert.equal(receipt.sandbox_only, true);
+  assert.equal(receipt.live_home_dirs_modified, false);
+  assert.equal(receipt.summary.passed, 3);
+  assert.equal(receipt.targets.gemini.status, 'VERIFIED_LIVE_CLI_ROUNDTRIP');
 });

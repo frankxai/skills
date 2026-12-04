@@ -1,6 +1,6 @@
 ---
 name: claude-md
-description: "Author, audit, and maintain CLAUDE.md memory files the way Anthropic recommends — under 200 lines, only-always-true facts, situational knowledge moved to path-scoped rules or skills. Use when creating/editing any CLAUDE.md, when a CLAUDE.md grows past ~200 lines, when rules stop being obeyed, when splitting a monolith into rules/skills, or before committing memory changes. Trigger phrases: write claude.md, edit claude.md, audit claude.md, claude.md too long, claude.md bloated, refactor claude.md, memory file, prune memory, agent rules, AGENTS.md."
+description: "Author, audit, and trim CLAUDE.md and AGENTS.md memory files under 200 lines using progressive disclosure. Not for runtime tool permissions (use tool-allowlist) or general docs."
 ---
 
 # CLAUDE.md authoring & maintenance
@@ -112,6 +112,22 @@ Score < 70 → refactor. Report the worst 3 axes with paste-ready fixes.
 - **Publish the best setups** (this skill, the lean CLAUDE.md template, generic rules) to a public
   config repo. Keep brand-confidential strategy, client material, family notes, and financial ops
   private. When in doubt, it stays private.
+
+## Inputs & Outputs
+
+- **Inputs:** Target `CLAUDE.md` or `AGENTS.md` file path, repository structure, and existing `.claude/rules/` or `skills/` folders.
+- **Outputs:** Line-count & contradiction audit, lossless relocation plan into path-scoped rules or skills, and a lean `< 200`-line memory contract.
+
+## When NOT to use
+
+- Do not use for runtime tool allowlists or credential scoping (`tool-allowlist`, `mcp-least-privilege`).
+- Do not delete project rules silently; relocate situational sections via git-tracked snapshots.
+
+## Permission, Evidence & Failure Handling
+
+- **Permission boundaries:** Never write secrets, private paths, or tokens into committed `CLAUDE.md`; keep private notes in gitignored `CLAUDE.local.md`.
+- **Evidence requirements:** Verify `< 200` lines (`wc -l`), run `agnix .` if installed, and confirm loaded rules via `/memory` or `git diff`.
+- **Failure handling:** If `agnix` is unavailable, fall back to manual per-line auditing and refuse claiming automated lint verification.
 
 <!-- Provenance: built 2026-06-06 from Anthropic code.claude.com/docs {memory,best-practices} + agnix.
      Replaces the implicit "just append to CLAUDE.md" habit that produced an 828-line memory file. -->
