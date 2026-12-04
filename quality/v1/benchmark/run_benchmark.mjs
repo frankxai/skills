@@ -95,6 +95,9 @@ export function runDeterministicMode(tasksPath = DEFAULT_TASKS_PATH, fixturesPat
 }
 
 function findSkillText(repoRoot, slug) {
+  if (!/^[a-z0-9-]+$/.test(String(slug ?? ''))) {
+    throw new Error(`Invalid skill slug: ${slug}`);
+  }
   const skillsDir = path.join(repoRoot, 'skills');
   for (const cat of readdirSync(skillsDir, { withFileTypes: true })) {
     if (!cat.isDirectory()) continue;

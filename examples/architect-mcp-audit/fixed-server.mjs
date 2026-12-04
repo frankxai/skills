@@ -1,5 +1,6 @@
 // Hardened handler after applying mcp-least-privilege + agent-stop-conditions
 import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -9,14 +10,23 @@ export async function runGitDiffSafe(repoRoot, requestedFile, { timeoutMs = 5000
   if (typeof requestedFile !== 'string' || !requestedFile.trim() || requestedFile.startsWith('-')) {
     throw new Error('Invalid file argument.');
   }
-  const root = path.resolve(repoRoot);
-  const resolved = path.resolve(root, requestedFile);
-  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+  const rootReal = realpathSync(path.resolve(repoRoot));
+  const candidate = path.resolve(rootReal, requestedFile);
+  if (candidate === rootReal || !candidate.startsWith(rootReal + path.sep)) {
     throw new Error('Path traversal outside repoRoot refused.');
   }
-  const rel = path.relative(root, resolved);
+  const resolvedReal = realpathSync(candidate);
+  const relCompareRoot = process.platform === 'win32' ? rootReal.toLowerCase() : rootReal;
+  const relCompareTarget = process.platform === 'win32' ? resolvedReal.toLowerCase() : resolvedReal;
+  if (relCompareTarget !== relCompareRoot && !relCompareTarget.startsWith(relCompareRoot + path.sep)) {
+    throw new Error('Symlink traversal outside repoRoot refused.');
+  }
+  const rel = path.relative(rootReal, resolvedReal);
+  if (!rel) {
+    throw new Error('Target file must be inside repoRoot.');
+  }
   const { stdout } = await execFileAsync('git', ['diff', '--', rel], {
-    cwd: root,
+    cwd: rootReal,
     timeout: timeoutMs,
     maxBuffer: 512 * 1024,
   });

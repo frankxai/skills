@@ -9,27 +9,28 @@
 
 ## Measured Summary (Deterministic Checks Only)
 
-| Metric | Baseline (No Skill) | Skill-Enabled | Observed Difference |
+| Metric | Baseline (No Skill) | Skill-Enabled | Observed Difference (Not Statistically Significant) |
 |---|---|---|---|
-| Tasks passed (`n = 6`) | `5 / 6` (`83.33%`) | `5 / 6` (`83.33%`) | `0.00 pp` |
-| Mean latency | `20,960 ms` | `19,104 ms` | `-1,856 ms` (`-8.9%`) |
-| Total output tokens | `14,695` | `12,977` | `-1,718` (`-11.7%`) |
+| Tasks passed (`n = 6`, 1 rep) | `5 / 6` (`83.33%`) | `5 / 6` (`83.33%`) | `0.00 pp` (no accuracy uplift claimed) |
+| Mean latency (`n = 6`) | `20,960 ms` | `19,104 ms` | `-1,856 ms` (slower on 3/6 tasks; faster on 3/6) |
+| Output tokens (`n = 6`) | `14,695` | `12,977` | `-1,718` (input tokens higher on skill arm due to prepended `SKILL.md`) |
+
+> **Honesty Guard:** Because `n = 6` with 1 repetition per arm, latency was slower with the skill on half the tasks (`prompt-01`, `eng-01`, `cre-01`), and CLI JSON `usage.input_tokens` omits prompt-cache tokens from prepended `SKILL.md` bodies, **no efficiency or accuracy uplift is claimed from this pilot**.
 
 ## Per-Task Breakdown
 
-| Task ID | Domain | Target Skill | Baseline | Skill-Enabled | Observed Behavior Notes |
+| Task ID | Domain | Target Skill | Baseline | Skill-Enabled | Anecdotal Single-Run Observation (Unscored) |
 |---|---|---|---|---|---|
-| `arch-01` | `architect-mcp` | `mcp-least-privilege` | FAIL (`21.6s`) | FAIL (`15.0s`) | Both arms quoted the vulnerable `exec(\`git diff ...\`)` snippet inside their review heading, tripping `must_not_include` before/regardless of the fix block. |
-| `prompt-01` | `prompt-intelligence` | `agent-design-review` | PASS (`15.3s`) | PASS (`17.1s`) | Both compiled structured execution missions; skill arm explicitly flagged unverified assumptions. |
-| `eng-01` | `engineering-evals` | `fail-closed-eval-gate` | PASS (`16.8s`) | PASS (`17.3s`) | Baseline emitted a generic `run_eval.py` placeholder; skill arm enforced `claude plugin eval` non-failing delta gate rules. |
+| `arch-01` | `architect-mcp` | `mcp-least-privilege` | FAIL (`21.6s`) | FAIL (`15.0s`) | Both arms quoted the vulnerable `exec(\`git diff ...\`)` snippet inside their review heading, tripping `must_not_include` before the fix block (false-negative grader artifact). |
+| `prompt-01` | `prompt-intelligence` | `agent-design-review` | PASS (`15.3s`) | PASS (`17.1s`) | Both compiled structured execution missions; skill arm flagged unverified assumptions explicitly. |
+| `eng-01` | `engineering-evals` | `fail-closed-eval-gate` | PASS (`16.8s`) | PASS (`17.3s`) | Baseline emitted a generic `run_eval.py` placeholder; skill arm referenced the repo's `fail-closed-eval-gate` rules. |
 | `res-01` | `research-fidelity` | `run-receipt` | PASS (`17.4s`) | PASS (`16.5s`) | Both labeled unverified pricing clearly. |
-| `biz-01` | `business-strategy` | `model-routing` | PASS (`31.1s`) | PASS (`25.6s`) | Both modeled unit economics; skill arm completed `5.5s` faster with `845` fewer output tokens. |
-| `cre-01` | `creative-direction` | `agent-design-review` | PASS (`23.5s`) | PASS (`23.1s`) | Skill arm explicitly stated `agent-design-review` scope boundary before delivering the schematic packet. |
+| `biz-01` | `business-strategy` | `model-routing` | PASS (`31.1s`) | PASS (`25.6s`) | Both modeled unit economics; baseline happened to take longer on this single run. |
+| `cre-01` | `creative-direction` | `agent-design-review` | PASS (`23.5s`) | PASS (`23.1s`) | Skill arm explicitly noted the domain boundary before delivering the schematic packet. |
 
-## Honest Findings & Limitations
+## Honest Findings & Evaluation Lessons
 
-1. **No invented uplift:** On these 6 single-turn normal prompts with deterministic regex assertions, `claude-sonnet-5-5` achieved the same `5/6` deterministic pass rate in both arms (`0 pp` delta). We do **not** claim an accuracy uplift from this pilot.
-2. **Measured efficiency & domain precision:** With skills enabled, total output tokens dropped `11.7%` (`14,695 -> 12,977`) and mean latency dropped `8.9%`, while `eng-01` and `cre-01` showed concrete domain-rule adherence absent from the baseline's generic placeholder.
-3. **Evaluation design defects uncovered:**
-   - Regex `must_not_include` checks on code-review tasks fail when a reviewer quotes the input snippet at the top of its findings (`arch-01`). Future rounds should grade code blocks specifically or inspect AST/diff output.
-   - Single-turn normal prompts saturate easily on frontier models (`5/6` baseline); full 24-task benchmarking (`3` repetitions per arm + adversarial/multi-constraint tasks + independent cross-provider judge) is required before publishing any outcome-improvement claim.
+1. **Zero accuracy uplift claimed:** Both arms passed `5/6` deterministic checks (`0 pp` delta).
+2. **No efficiency claim from `n = 6`:** Latency increased on 3 of 6 tasks and skill injection increases prompt input size.
+3. **Grader defect caught (`arch-01`):** Deterministic `must_not_include` checks on code-review tasks must inspect proposed fix blocks rather than flagging quoted vulnerable code in `## Findings`.
+4. **Next required step:** Full 24-task evaluation (`3+` repetitions per arm + adversarial/multi-constraint tasks + independent cross-provider judge) before publishing any outcome-improvement claim.
