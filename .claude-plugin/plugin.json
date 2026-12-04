@@ -1,6 +1,6 @@
 {
   "name": "starlight-architect",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Fifteen skills for AI architects: MCP design, orchestration, model routing, context engineering and design review for agent systems in production.",
   "author": {
     "name": "Frank Riemer",
