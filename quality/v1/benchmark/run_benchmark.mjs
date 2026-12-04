@@ -98,12 +98,25 @@ export function evaluateResponse(task, responseText) {
 export function summarizeArm(results) {
   const n = results.length;
   if (n === 0) {
-    return { n: 0, passed: 0, pass_rate: null, avg_latency_ms: null, total_input_tokens: null, total_output_tokens: null };
+    return {
+      n: 0,
+      passed: 0,
+      pass_rate: null,
+      avg_latency_ms: null,
+      total_input_tokens: null,
+      total_output_tokens: null,
+      total_cache_read_tokens: null,
+      total_cache_creation_tokens: null,
+      total_cost_usd: null,
+    };
   }
   const passed = results.filter((r) => r.passed).length;
   const latencies = results.map((r) => r.latency_ms).filter((v) => typeof v === 'number');
   const inToks = results.map((r) => r.input_tokens).filter((v) => typeof v === 'number');
   const outToks = results.map((r) => r.output_tokens).filter((v) => typeof v === 'number');
+  const cacheReadToks = results.map((r) => r.cache_read_input_tokens).filter((v) => typeof v === 'number');
+  const cacheCreateToks = results.map((r) => r.cache_creation_input_tokens).filter((v) => typeof v === 'number');
+  const costs = results.map((r) => r.cost_usd).filter((v) => typeof v === 'number');
   return {
     n,
     passed,
@@ -111,6 +124,9 @@ export function summarizeArm(results) {
     avg_latency_ms: latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null,
     total_input_tokens: inToks.length ? inToks.reduce((a, b) => a + b, 0) : null,
     total_output_tokens: outToks.length ? outToks.reduce((a, b) => a + b, 0) : null,
+    total_cache_read_tokens: cacheReadToks.length ? cacheReadToks.reduce((a, b) => a + b, 0) : null,
+    total_cache_creation_tokens: cacheCreateToks.length ? cacheCreateToks.reduce((a, b) => a + b, 0) : null,
+    total_cost_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
   };
 }
 
@@ -213,14 +229,29 @@ function invokeClaudeCli(prompt, timeoutMs = 90000) {
       model: modelKeys[0] ?? parsed.model ?? 'sonnet',
       input_tokens: usage.input_tokens ?? null,
       output_tokens: usage.output_tokens ?? null,
+      cache_read_input_tokens: usage.cache_read_input_tokens ?? null,
+      cache_creation_input_tokens: usage.cache_creation_input_tokens ?? null,
       cost_usd: parsed.total_cost_usd ?? null,
     };
   } catch {
-    return { ok: true, text: proc.stdout, latency_ms, model: null, input_tokens: null, output_tokens: null, cost_usd: null };
+    return {
+      ok: true,
+      text: proc.stdout,
+      latency_ms,
+      model: null,
+      input_tokens: null,
+      output_tokens: null,
+      cache_read_input_tokens: null,
+      cache_creation_input_tokens: null,
+      cost_usd: null,
+    };
   }
 }
 
-export function runClaudeCliMode({ limit = 8, outPath = null, tasksPath = DEFAULT_TASKS_PATH } = {}) {
+export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPath = DEFAULT_TASKS_PATH } = {}) {
+  if (!Number.isInteger(reps) || reps < 1 || reps > 10) {
+    throw new Error(`Invalid --reps "${reps}". Expected an integer between 1 and 10.`);
+  }
   const allTasks = loadTasks(tasksPath);
   const selected = [];
   // Pick a representative balanced sample across domains and kinds up to `limit`
@@ -252,43 +283,54 @@ export function runClaudeCliMode({ limit = 8, outPath = null, tasksPath = DEFAUL
 
   for (const task of selected) {
     const skillText = findSkillText(root, task.target_skill);
-    const baseCall = invokeClaudeCli(task.prompt);
-    const baseEval = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`cli_error: ${baseCall.error}`] };
-    if (baseCall.model && !detectedModel) detectedModel = baseCall.model;
-
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
-    const skillCall = invokeClaudeCli(skillPrompt);
-    const skillEval = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`cli_error: ${skillCall.error}`] };
-    if (skillCall.model && !detectedModel) detectedModel = skillCall.model;
 
-    const baseRec = {
-      task_id: task.id,
-      domain: task.domain,
-      kind: task.kind,
-      ok: baseCall.ok,
-      passed: baseEval.passed,
-      failures: baseEval.failures,
-      latency_ms: baseCall.latency_ms,
-      input_tokens: baseCall.input_tokens,
-      output_tokens: baseCall.output_tokens,
-      response_excerpt: baseCall.text.slice(0, 320),
-    };
-    const skillRec = {
-      task_id: task.id,
-      domain: task.domain,
-      kind: task.kind,
-      target_skill: task.target_skill,
-      ok: skillCall.ok,
-      passed: skillEval.passed,
-      failures: skillEval.failures,
-      latency_ms: skillCall.latency_ms,
-      input_tokens: skillCall.input_tokens,
-      output_tokens: skillCall.output_tokens,
-      response_excerpt: skillCall.text.slice(0, 320),
-    };
-    baselineResults.push(baseRec);
-    skillResults.push(skillRec);
-    taskPairs.push({ task_id: task.id, domain: task.domain, kind: task.kind, target_skill: task.target_skill, baseline: baseRec, skill: skillRec });
+    for (let rep = 1; rep <= reps; rep += 1) {
+      const baseCall = invokeClaudeCli(task.prompt);
+      const baseEval = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`cli_error: ${baseCall.error}`] };
+      if (baseCall.model && !detectedModel) detectedModel = baseCall.model;
+
+      const skillCall = invokeClaudeCli(skillPrompt);
+      const skillEval = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`cli_error: ${skillCall.error}`] };
+      if (skillCall.model && !detectedModel) detectedModel = skillCall.model;
+
+      const baseRec = {
+        task_id: task.id,
+        rep,
+        domain: task.domain,
+        kind: task.kind,
+        ok: baseCall.ok,
+        passed: baseEval.passed,
+        failures: baseEval.failures,
+        latency_ms: baseCall.latency_ms,
+        input_tokens: baseCall.input_tokens,
+        output_tokens: baseCall.output_tokens,
+        cache_read_input_tokens: baseCall.cache_read_input_tokens ?? null,
+        cache_creation_input_tokens: baseCall.cache_creation_input_tokens ?? null,
+        cost_usd: baseCall.cost_usd ?? null,
+        response_excerpt: baseCall.text.slice(0, 320),
+      };
+      const skillRec = {
+        task_id: task.id,
+        rep,
+        domain: task.domain,
+        kind: task.kind,
+        target_skill: task.target_skill,
+        ok: skillCall.ok,
+        passed: skillEval.passed,
+        failures: skillEval.failures,
+        latency_ms: skillCall.latency_ms,
+        input_tokens: skillCall.input_tokens,
+        output_tokens: skillCall.output_tokens,
+        cache_read_input_tokens: skillCall.cache_read_input_tokens ?? null,
+        cache_creation_input_tokens: skillCall.cache_creation_input_tokens ?? null,
+        cost_usd: skillCall.cost_usd ?? null,
+        response_excerpt: skillCall.text.slice(0, 320),
+      };
+      baselineResults.push(baseRec);
+      skillResults.push(skillRec);
+      taskPairs.push({ task_id: task.id, rep, domain: task.domain, kind: task.kind, target_skill: task.target_skill, baseline: baseRec, skill: skillRec });
+    }
   }
 
   const baseSummary = summarizeArm(baselineResults);
@@ -307,13 +349,14 @@ export function runClaudeCliMode({ limit = 8, outPath = null, tasksPath = DEFAUL
     model: detectedModel ?? 'unknown',
     status: anyCliError ? 'PARTIAL_OR_FAILED_CLI' : 'COMPLETED_PILOT',
     sample_size: selected.length,
+    repetitions: reps,
     total_benchmark_tasks: allTasks.length,
     baseline: baseSummary,
     skill_enabled: skillSummary,
     deterministic_pass_delta_pp: deltaPp,
     caveats: [
       'Deterministic regex/boundary assertions only; qualitative usefulness requires separate independent judge pass.',
-      `Pilot sample covers ${selected.length} of ${allTasks.length} tasks (1 repetition per arm).`,
+      `Pilot sample covers ${selected.length} of ${allTasks.length} tasks (${reps} repetition(s) per arm).`,
     ],
     results: taskPairs,
   };
@@ -329,6 +372,7 @@ if (process.argv[1]?.endsWith('run_benchmark.mjs')) {
   const args = process.argv.slice(2);
   const modeIdx = args.indexOf('--mode');
   const limitIdx = args.indexOf('--limit');
+  const repsIdx = args.indexOf('--reps');
   const outIdx = args.indexOf('--out');
   const mode = modeIdx >= 0 ? args[modeIdx + 1] : 'deterministic';
   if (mode === 'deterministic') {
@@ -336,9 +380,10 @@ if (process.argv[1]?.endsWith('run_benchmark.mjs')) {
     console.log(JSON.stringify(res, null, 2));
   } else if (mode === 'claude-cli') {
     const limit = limitIdx >= 0 ? Number(args[limitIdx + 1]) : 8;
+    const reps = repsIdx >= 0 ? Number(args[repsIdx + 1]) : 1;
     const out = outIdx >= 0 ? args[outIdx + 1] : null;
-    const res = runClaudeCliMode({ limit, outPath: out });
-    console.log(JSON.stringify({ status: res.status, model: res.model, sample_size: res.sample_size, baseline: res.baseline, skill_enabled: res.skill_enabled, delta_pp: res.deterministic_pass_delta_pp }));
+    const res = runClaudeCliMode({ limit, reps, outPath: out });
+    console.log(JSON.stringify({ status: res.status, model: res.model, sample_size: res.sample_size, repetitions: res.repetitions, baseline: res.baseline, skill_enabled: res.skill_enabled, delta_pp: res.deterministic_pass_delta_pp }));
   } else {
     console.error(`Unknown mode: ${mode}`);
     process.exit(1);

@@ -2,6 +2,8 @@
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { inspectAblationReceipt } from '../../scripts/skill-scorecard.mjs';
+import { validateSkillDir } from '../../scripts/validate-skills.mjs';
 
 function findSkillDirs(skillsRoot) {
   const found = [];
@@ -28,7 +30,37 @@ function hasHeadingOrPhrase(text, rx) {
   return rx.test(text);
 }
 
-export function auditSkill(skillDir, slug, repoRoot) {
+export function collectBenchmarkedSkills(repoRoot) {
+  const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
+  const benchmarkedSkills = new Set();
+  let hasRepoBenchmarkReceipt = false;
+  if (!existsSync(benchDir)) {
+    return { hasRepoBenchmarkReceipt, benchmarkedSkills };
+  }
+  for (const file of readdirSync(benchDir)) {
+    if (!file.endsWith('.json') || !file.includes('receipt')) continue;
+    try {
+      const doc = JSON.parse(readFileSync(path.join(benchDir, file), 'utf8'));
+      if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
+        hasRepoBenchmarkReceipt = true;
+        for (const row of Array.isArray(doc.results) ? doc.results : []) {
+          if (row?.target_skill && row.baseline?.ok && row.skill?.ok) {
+            benchmarkedSkills.add(row.target_skill);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed receipt files during summary collection
+    }
+  }
+  return { hasRepoBenchmarkReceipt, benchmarkedSkills };
+}
+
+export function auditSkill(skillDir, slug, repoRoot, benchmarkContext = null) {
+  const ctx = benchmarkContext ?? collectBenchmarkedSkills(repoRoot);
+  const category = path.basename(path.dirname(skillDir));
+  const validation = validateSkillDir(skillDir, category);
+  const ablationStatus = inspectAblationReceipt(skillDir);
   const skillMd = readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
   const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
   const fm = fmMatch ? fmMatch[1] : '';
@@ -50,9 +82,14 @@ export function auditSkill(skillDir, slug, repoRoot) {
   const hasPermissions = hasHeadingOrPhrase(skillMd, /permission|allowlist|least[- ]privilege|boundary|blast[- ]radius|human gate|budget|approval/i);
   const hasPlatformCompat = existsSync(path.join(repoRoot, 'docs', 'INSTALL_ALL_PLATFORMS.md')) || existsSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'));
   const hasFailureHandling = hasHeadingOrPhrase(skillMd, /fail|fallback|missing|missing tool|refuse|escalat|recover|stop/i);
-  const hasInstallDocs = existsSync(path.join(repoRoot, 'README.md')) && !/\$\d/.test(skillMd);
+  const hasInstallDocs = existsSync(path.join(repoRoot, 'README.md')) && validation.ok && validation.security.passed;
   const hasOwner = existsSync(path.join(repoRoot, 'SUPPORT.md')) && existsSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'));
-  const hasBenchmarkReceipt = existsSync(path.join(repoRoot, 'quality', 'v1', 'benchmark', 'pilot-receipt-2026-12-04.json'));
+  const releaseEvidenceStatus =
+    ablationStatus === 'passed' || ctx.benchmarkedSkills.has(slug)
+      ? 'VERIFIED'
+      : ctx.hasRepoBenchmarkReceipt
+        ? 'PARTIAL'
+        : 'MISSING';
 
   const criteria = {
     '01_professional_job': hasDesc && hasAntiTrigger ? 'VERIFIED' : hasDesc ? 'PARTIAL' : 'MISSING',
@@ -66,13 +103,17 @@ export function auditSkill(skillDir, slug, repoRoot) {
     '09_failure_handling': hasFailureHandling ? 'VERIFIED' : 'MISSING',
     '10_installation_docs': hasInstallDocs ? 'VERIFIED' : 'MISSING',
     '11_maintenance_ownership': hasOwner ? 'VERIFIED' : 'MISSING',
-    '12_versioned_release_evidence': hasBenchmarkReceipt ? 'VERIFIED' : 'PARTIAL',
+    '12_versioned_release_evidence': releaseEvidenceStatus,
   };
 
   const vals = Object.values(criteria);
   return {
     slug,
     path: path.relative(repoRoot, skillDir).replace(/\\/g, '/'),
+    static_security: validation.security.passed ? 'pass' : 'fail',
+    turn0_tokens: validation.metrics.descriptionTokens,
+    body_lines: validation.metrics.bodyLines,
+    ablation_status: ablationStatus,
     verified_count: vals.filter((v) => v === 'VERIFIED').length,
     partial_count: vals.filter((v) => v === 'PARTIAL').length,
     missing_count: vals.filter((v) => v === 'MISSING').length,
@@ -87,7 +128,10 @@ export function auditRepo(repoRoot) {
   } catch {
     sha = 'untracked';
   }
-  const skills = findSkillDirs(path.join(repoRoot, 'skills')).map(({ slug, dir }) => auditSkill(dir, slug, repoRoot));
+  const benchmarkContext = collectBenchmarkedSkills(repoRoot);
+  const skills = findSkillDirs(path.join(repoRoot, 'skills')).map(({ slug, dir }) =>
+    auditSkill(dir, slug, repoRoot, benchmarkContext)
+  );
   return {
     schema_version: '1.1.0',
     repo: 'frankxai/skills',

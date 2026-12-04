@@ -7,10 +7,10 @@
     "skillsWithUnitTests": 5,
     "unitTestsPassed": 145,
     "unitTestsFailed": 0,
-    "skillsWithEvals": 5,
-    "totalEvalCases": 29,
+    "skillsWithEvals": 6,
+    "totalEvalCases": 31,
     "skillsWithAblationReceipt": 0,
-    "totalTurn0Tokens": 1446
+    "totalTurn0Tokens": 1469
   },
   "skills": [
     {
@@ -118,7 +118,7 @@
       "warnings": 1,
       "staticSecurity": "pass",
       "turn0Tokens": 156,
-      "bodyLines": 91,
+      "bodyLines": 101,
       "unitTestFiles": [
         "scripts/probe-mcp-auth.test.mjs"
       ],
@@ -152,7 +152,7 @@
       "warnings": 1,
       "staticSecurity": "pass",
       "turn0Tokens": 150,
-      "bodyLines": 94,
+      "bodyLines": 104,
       "unitTestFiles": [
         "tests/check-stop-config.test.mjs",
         "tests/detect-loop.test.mjs"
@@ -187,7 +187,7 @@
       "warnings": 1,
       "staticSecurity": "pass",
       "turn0Tokens": 170,
-      "bodyLines": 107,
+      "bodyLines": 122,
       "unitTestFiles": [
         "scripts/delta-gate.test.mjs"
       ],
@@ -204,12 +204,12 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 72,
-      "bodyLines": 263,
+      "turn0Tokens": 95,
+      "bodyLines": 289,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,
-      "evalCasesCount": 0,
+      "evalCasesCount": 2,
       "ablationStatus": "not-yet-run"
     },
     {
@@ -239,7 +239,7 @@
       "warnings": 1,
       "staticSecurity": "pass",
       "turn0Tokens": 191,
-      "bodyLines": 131,
+      "bodyLines": 141,
       "unitTestFiles": [
         "scripts/lint-policy.test.mjs",
         "scripts/to-claude-settings.test.mjs"

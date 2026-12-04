@@ -34,3 +34,8 @@
 2. **No efficiency claim from `n = 6`:** Latency increased on 3 of 6 tasks and skill injection increases prompt input size.
 3. **Grader defect caught (`arch-01`):** Deterministic `must_not_include` checks on code-review tasks must inspect proposed fix blocks rather than flagging quoted vulnerable code in `## Findings`.
 4. **Next required step:** Full 24-task evaluation (`3+` repetitions per arm + adversarial/multi-constraint tasks + independent cross-provider judge) before publishing any outcome-improvement claim.
+
+## Grader Fix Addendum (2026-12-04)
+
+- `arch-01` in `tasks.v1.jsonl` and `run_benchmark.mjs` now uses `must_not_include_in_fix` + `extractFixScope` so quoting vulnerable code in `## Findings` no longer triggers a false negative when the proposed fix block uses `execFile` (verified by unit tests in `benchmark.test.mjs`).
+- `run_benchmark.mjs` now accepts `--reps <1..10>` and preserves `cost_usd`, `cache_read_input_tokens`, and `cache_creation_input_tokens` per run and in `summarizeArm()` for the upcoming 24×3 live multi-provider run. The `n = 6` historical table above remains unaltered.

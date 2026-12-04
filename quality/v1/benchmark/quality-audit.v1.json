@@ -1,14 +1,18 @@
 {
   "schema_version": "1.1.0",
   "repo": "frankxai/skills",
-  "commit_sha": "72d5066c85b483110a53fbf4f1ea5fe6ca0ef7e5",
-  "generated_at": "2026-12-04T17:22:24.244Z",
-  "total_skills": 15,
-  "fully_verified_12_of_12": 5,
+  "commit_sha": "8ac7326a612c8a86e4e76d91944b8ea7ff7e71e0",
+  "generated_at": "2026-12-04T17:40:32.466Z",
+  "total_skills": 16,
+  "fully_verified_12_of_12": 3,
   "skills": [
     {
       "slug": "agent-design-review",
       "path": "skills/reviews/agent-design-review",
+      "static_security": "pass",
+      "turn0_tokens": 110,
+      "body_lines": 74,
+      "ablation_status": "not-yet-run",
       "verified_count": 8,
       "partial_count": 2,
       "missing_count": 2,
@@ -30,8 +34,12 @@
     {
       "slug": "agent-stop-conditions",
       "path": "skills/orchestration/agent-stop-conditions",
-      "verified_count": 12,
-      "partial_count": 0,
+      "static_security": "pass",
+      "turn0_tokens": 150,
+      "body_lines": 104,
+      "ablation_status": "not-yet-run",
+      "verified_count": 11,
+      "partial_count": 1,
       "missing_count": 0,
       "criteria": {
         "01_professional_job": "VERIFIED",
@@ -45,14 +53,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "agentic-orchestration",
       "path": "skills/orchestration/agentic-orchestration",
-      "verified_count": 7,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 38,
+      "body_lines": 531,
+      "ablation_status": "not-yet-run",
+      "verified_count": 6,
+      "partial_count": 3,
       "missing_count": 3,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -66,14 +78,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "claude-md",
       "path": "skills/context/claude-md",
-      "verified_count": 7,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 138,
+      "body_lines": 113,
+      "ablation_status": "not-yet-run",
+      "verified_count": 6,
+      "partial_count": 3,
       "missing_count": 3,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -87,14 +103,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "claude-sdk",
       "path": "skills/frameworks/claude-sdk",
-      "verified_count": 8,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 38,
+      "body_lines": 653,
+      "ablation_status": "not-yet-run",
+      "verified_count": 7,
+      "partial_count": 3,
       "missing_count": 2,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -108,14 +128,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "defuddle",
       "path": "skills/tools/defuddle",
-      "verified_count": 7,
-      "partial_count": 1,
+      "static_security": "pass",
+      "turn0_tokens": 87,
+      "body_lines": 37,
+      "ablation_status": "not-yet-run",
+      "verified_count": 6,
+      "partial_count": 2,
       "missing_count": 4,
       "criteria": {
         "01_professional_job": "VERIFIED",
@@ -129,12 +153,16 @@
         "09_failure_handling": "MISSING",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "fail-closed-eval-gate",
       "path": "skills/orchestration/fail-closed-eval-gate",
+      "static_security": "pass",
+      "turn0_tokens": 170,
+      "body_lines": 122,
+      "ablation_status": "not-yet-run",
       "verified_count": 12,
       "partial_count": 0,
       "missing_count": 0,
@@ -156,8 +184,12 @@
     {
       "slug": "langgraph-patterns",
       "path": "skills/frameworks/langgraph-patterns",
-      "verified_count": 8,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 38,
+      "body_lines": 292,
+      "ablation_status": "not-yet-run",
+      "verified_count": 7,
+      "partial_count": 3,
       "missing_count": 2,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -171,14 +203,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "mcp-2025-patterns",
       "path": "skills/mcp/mcp-2025-patterns",
-      "verified_count": 7,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 51,
+      "body_lines": 534,
+      "ablation_status": "not-yet-run",
+      "verified_count": 6,
+      "partial_count": 3,
       "missing_count": 3,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -192,14 +228,18 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "mcp-architecture",
       "path": "skills/mcp/mcp-architecture",
-      "verified_count": 9,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 38,
+      "body_lines": 467,
+      "ablation_status": "not-yet-run",
+      "verified_count": 8,
+      "partial_count": 3,
       "missing_count": 1,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -213,12 +253,16 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "mcp-least-privilege",
       "path": "skills/mcp/mcp-least-privilege",
+      "static_security": "pass",
+      "turn0_tokens": 156,
+      "body_lines": 101,
+      "ablation_status": "not-yet-run",
       "verified_count": 12,
       "partial_count": 0,
       "missing_count": 0,
@@ -240,9 +284,13 @@
     {
       "slug": "model-routing",
       "path": "skills/models/model-routing",
-      "verified_count": 6,
+      "static_security": "pass",
+      "turn0_tokens": 37,
+      "body_lines": 148,
+      "ablation_status": "not-yet-run",
+      "verified_count": 7,
       "partial_count": 2,
-      "missing_count": 4,
+      "missing_count": 3,
       "criteria": {
         "01_professional_job": "PARTIAL",
         "02_clear_io": "MISSING",
@@ -253,7 +301,7 @@
         "07_permission_boundaries": "MISSING",
         "08_platform_compatibility": "VERIFIED",
         "09_failure_handling": "VERIFIED",
-        "10_installation_docs": "MISSING",
+        "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
         "12_versioned_release_evidence": "VERIFIED"
       }
@@ -261,8 +309,12 @@
     {
       "slug": "openai-agentkit",
       "path": "skills/frameworks/openai-agentkit",
-      "verified_count": 8,
-      "partial_count": 2,
+      "static_security": "pass",
+      "turn0_tokens": 37,
+      "body_lines": 438,
+      "ablation_status": "not-yet-run",
+      "verified_count": 7,
+      "partial_count": 3,
       "missing_count": 2,
       "criteria": {
         "01_professional_job": "PARTIAL",
@@ -276,12 +328,16 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     },
     {
       "slug": "run-receipt",
       "path": "skills/orchestration/run-receipt",
+      "static_security": "pass",
+      "turn0_tokens": 95,
+      "body_lines": 289,
+      "ablation_status": "not-yet-run",
       "verified_count": 12,
       "partial_count": 0,
       "missing_count": 0,
@@ -301,10 +357,39 @@
       }
     },
     {
+      "slug": "skill-ablation-audit",
+      "path": "skills/orchestration/skill-ablation-audit",
+      "static_security": "pass",
+      "turn0_tokens": 95,
+      "body_lines": 103,
+      "ablation_status": "not-yet-run",
+      "verified_count": 9,
+      "partial_count": 2,
+      "missing_count": 1,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "VERIFIED",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "PARTIAL"
+      }
+    },
+    {
       "slug": "tool-allowlist",
       "path": "skills/orchestration/tool-allowlist",
-      "verified_count": 12,
-      "partial_count": 0,
+      "static_security": "pass",
+      "turn0_tokens": 191,
+      "body_lines": 141,
+      "ablation_status": "not-yet-run",
+      "verified_count": 11,
+      "partial_count": 1,
       "missing_count": 0,
       "criteria": {
         "01_professional_job": "VERIFIED",
@@ -318,7 +403,7 @@
         "09_failure_handling": "VERIFIED",
         "10_installation_docs": "VERIFIED",
         "11_maintenance_ownership": "VERIFIED",
-        "12_versioned_release_evidence": "VERIFIED"
+        "12_versioned_release_evidence": "PARTIAL"
       }
     }
   ]
