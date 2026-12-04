@@ -10,7 +10,7 @@
     "skillsWithEvals": 16,
     "totalEvalCases": 51,
     "skillsWithAblationReceipt": 0,
-    "totalTurn0Tokens": 868
+    "totalTurn0Tokens": 870
   },
   "skills": [
     {
@@ -257,8 +257,8 @@
       "errors": 0,
       "warnings": 0,
       "staticSecurity": "pass",
-      "turn0Tokens": 43,
-      "bodyLines": 89,
+      "turn0Tokens": 45,
+      "bodyLines": 100,
       "unitTestFiles": [],
       "unitTestsPassed": 0,
       "unitTestsFailed": 0,

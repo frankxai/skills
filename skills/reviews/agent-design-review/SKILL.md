@@ -1,8 +1,8 @@
 ---
 name: agent-design-review
-description: "Pressure-test AI agent architectures across orchestration, memory, integration, and cost before building. Not for line-by-line code security audits or model-tier lookups."
+description: "Pressure-test AI agent architectures and agent-powered products where people delegate, inspect, or resume work before building. Not for code security audits or model-tier lookups."
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Agent Design Review
@@ -13,10 +13,21 @@ You are interrogating against the four failure modes that kill enterprise agent 
 
 ## How to run it
 
-1. Get the design. Ask the user to describe it, or read their spec/PRD/diagram. If it's vague, that is itself a finding — a design you can't state plainly is a design that will fail plainly.
-2. Interrogate **one failure mode at a time, in order.** Ask the pointed questions. Do not move on until you have a real answer — "we'll figure that out later" is a red, name it.
+1. Read the available spec, diagrams, decision record and implementation before requesting a missing input. A vague design is itself a finding.
+2. Interrogate **one failure mode at a time, in order.** Accept an answer from the artifacts or the user. Mark unresolved material gaps RED and name them in the verdict.
 3. Score each mode RED / YELLOW / GREEN with the specific gap.
 4. Deliver the verdict: the four-mode table, the top 3 fixes ranked by blast radius, and an honest **build / fix-first / rethink** call.
+
+## When people operate the agent
+
+Follow one user action from the real entry point to an observable change in system state. Fold the findings into the four existing rows. For a background-only service, use its API or event contract and skip visual review.
+
+- **Orchestration.** Name the input, acknowledgement, committed result and recovery after interruption. Specify how a person can see who owns the next action and whether retry can duplicate work. A launch button and animated progress indicator alone leave orchestration RED.
+- **Memory.** For a major new experience, load the owning product's visual contract and design decision record. Require three differentiated directions before production implementation, judged against criteria set before selection. Each must change how the person acts or how the system responds. Record the chosen mechanism, the reasons for rejecting the others, and the reference evidence. Inspect Refero references, Figma frames, actual product screenshots, interaction recordings and approved brand assets. Record the mechanism, provenance, usage rights and any decision blocked by inaccessible evidence.
+- **Integration.** Identify the exact event or API response that changes what the user can do. When reviewing an implementation, exercise that change and recovery on the target surface. Keep the trace, inspected revision and measured device class. Distinguish emulation from a physical handset. An agent-generated dungeon needs a playable input, encounter, consequence and reset or progression cycle.
+- **Cost.** Include one observed performance measure for the critical interaction and its target-device budget at release. For a pre-build review, name the measurement plan and owner. Pick the least complex runtime that meets the interaction, accessibility and measured performance budgets.
+
+Use the product's existing design and release workflow to collect the evidence. At pre-build review, distinguish missing prerequisite decisions from verification scheduled for the implementation. A production build verdict requires the selected direction for a major experience. For an existing implementation, an independent reviewer must exercise the primary action, its failure path and accessible input method. Keep a planned check, measured failure and pass distinct in the verdict.
 
 ## The four interrogations
 
@@ -74,7 +85,7 @@ CALL: build / fix-first / rethink — <one honest sentence>
 
 ## Rules
 
-- One mode at a time. Make them answer. A dodge is a finding.
+- Keep each finding attached to its owning failure mode and cite the evidence you inspected.
 - Cite the failure mode by name — the user should leave knowing which of the four they're exposed to.
 - No participation trophies. If three modes are RED, the call is "rethink," and you say so.
 - End with the go/no-go. A review with no verdict is just conversation.
