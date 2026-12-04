@@ -61,7 +61,7 @@ Two kinds of skills. **User-invoked** ones you run deliberately — a review, a 
 
 | Skill | Category | Invocation | Fires when |
 |---|---|---|---|
-| [agent-design-review](skills/reviews/agent-design-review/SKILL.md) | reviews | **user-invoked** | you ask to grill / pressure-test an agent design before building |
+| [agent-design-review](skills/reviews/agent-design-review/SKILL.md) | reviews | **user-invoked** | you ask to pressure-test an agent design, including a product where people delegate, inspect or resume agent work |
 | [claude-md](skills/context/claude-md/SKILL.md) | context | model-invoked | writing or auditing CLAUDE.md / AGENTS.md memory files |
 | [agentic-orchestration](skills/orchestration/agentic-orchestration/SKILL.md) | orchestration | model-invoked | coordinating multiple agents: decomposition, handoffs, recovery |
 | [fail-closed-eval-gate](skills/orchestration/fail-closed-eval-gate/SKILL.md) | orchestration | model-invoked | an agent change is ready to merge — do not proceed without a named eval that can fail |
