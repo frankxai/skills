@@ -61,6 +61,7 @@ Two kinds of skills. **User-invoked** ones you run deliberately — a review, a 
 
 | Skill | Category | Invocation | Fires when |
 |---|---|---|---|
+| [v0-design](skills/tools/v0-design/SKILL.md) | tools | model-invoked | prototyping or recovering a product interface with Vercel v0 under an explicit budget |
 | [agent-design-review](skills/reviews/agent-design-review/SKILL.md) | reviews | **user-invoked** | you ask to grill / pressure-test an agent design before building |
 | [claude-md](skills/context/claude-md/SKILL.md) | context | model-invoked | writing or auditing CLAUDE.md / AGENTS.md memory files |
 | [agentic-orchestration](skills/orchestration/agentic-orchestration/SKILL.md) | orchestration | model-invoked | coordinating multiple agents: decomposition, handoffs, recovery |
