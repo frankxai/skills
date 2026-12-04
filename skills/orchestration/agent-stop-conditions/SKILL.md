@@ -7,6 +7,16 @@ description: Use when designing, reviewing or debugging the limits of an autonom
 
 Every autonomous run needs a hard stop that the runtime enforces. A limit written into the prompt is a request the agent may ignore; a limit enforced by the loop, the launching process or a hook is a stop. Set it before the run starts, and decide in advance what the caller does when it fires.
 
+## Inputs
+
+- **Required:** Target agent runtime (`claude -p`, Claude Agent SDK, or custom loop) and a task or run profile (max turns, USD budget ceiling, retryable vs write tools).
+- **Optional:** Existing `stop-config.json` to lint, or a JSONL tool-call log (`calls.jsonl`) to check for repeated call cycles.
+
+## Outputs
+
+- Enforced runtime cap configuration (`maxTurns`, `maxBudgetUsd`, pre-call reserve check, windowed error threshold, and idempotent-only retry rules).
+- Deterministic lint verdict from `scripts/check-stop-config.mjs` (exit `0` pass, `1` config error with fix instructions, `2` unreadable JSON) or loop-detection verdict from `scripts/detect-loop.mjs`.
+
 ## 1. Use the native knobs first
 
 Both caps default to no limit: "Without limits, the loop runs until Claude finishes on its own, which is fine for well-scoped tasks but can run long on open-ended prompts." And: "Setting a budget is a good default for production agents."

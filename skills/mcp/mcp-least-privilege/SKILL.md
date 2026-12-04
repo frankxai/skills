@@ -12,6 +12,16 @@ An MCP server is a privilege boundary: each tool gets only the access its functi
 
 Quoted text is the MCP authorization spec, revision 2026-07-28, keywords as written. Unquoted guidance is engineering practice.
 
+## Inputs
+
+- **Required:** Target MCP server source code (tool handlers, auth middleware, outbound API calls) or an HTTP(S) MCP endpoint URL to probe.
+- **Optional:** Protected Resource Metadata document (`/.well-known/oauth-protected-resource`) and scope matrix per tool.
+
+## Outputs
+
+- Machine- or human-readable probe report from `scripts/probe-mcp-auth.mjs` (exit `0` pass, `1` check failed, `2` connection/argument error).
+- Code-level remediation for shell/tool boundaries (`execFile` argument arrays with `--` separator), per-tool scope enforcement, and stop-condition verdicts.
+
 ## Probe a server first
 
 ```bash

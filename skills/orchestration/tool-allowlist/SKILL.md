@@ -12,6 +12,16 @@ unprotected credentials, and a converter that writes Claude Code's `permissions`
 
 No account or API key needed. Node 18 or later; both scripts have zero dependencies.
 
+## Inputs
+
+- **Required:** Task scope (read/edit paths, allowed shell subcommands, fetch domains, MCP tools) or an existing `policy.json` / `.claude/settings.json` permissions block.
+- **Optional:** Execution mode (`dontAsk` for unattended runs vs manual `ask` confirmation for destructive actions).
+
+## Outputs
+
+- Validated harness-neutral `policy.json` (`default: "deny"` with a `why` justification per rule) passing `scripts/lint-policy.mjs` with exit `0`.
+- Generated Claude Code `permissions` JSON (`allow`, `ask`, `deny`, `defaultMode`) via `scripts/to-claude-settings.mjs`, plus documented sandbox/hook gaps.
+
 ## Principles
 
 1. **Allowlist first.** `"default": "deny"`; every allow names the task need in `why`. A list of

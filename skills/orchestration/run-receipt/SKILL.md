@@ -1,6 +1,6 @@
 ---
 name: run-receipt
-description: Use when an agent run completes, fails, or is being audited. A multi-step run is not done until a receipt exists showing what ran, what failed, and what was not observed. No receipt = it did not happen. Triggers include "agent run complete", "audit this run", "incident investigation".
+description: Use when an agent run completes, fails, or is being audited. A multi-step run is not done until a receipt exists showing what ran, what failed, and what was not observed. No receipt = it did not happen. Triggers include "agent run complete", "audit this run", "incident investigation". Do not use for single-step pure read/chat turns with no tool calls or external side effects.
 ---
 
 # Run Receipt
@@ -8,6 +8,32 @@ description: Use when an agent run completes, fails, or is being audited. A mult
 A multi-step agent run is not complete until a **receipt** exists: a cryptographically signed, tamper-evident record of what ran, what failed, what was not observed, and who authorized each action. If no receipt exists, **the run did not happen** — you have no defensible audit trail.
 
 This is observability as a first-class output, not an afterthought. Without receipts, incident investigations turn into "what did it actually do?" archaeology.
+
+## Inputs
+
+- **Required:** Completed, failed, or in-progress multi-step agent run metadata (`execution_id`, `agent`, `humanPrincipal`, tool action type, risk level, outcome, and `evidence_ref`).
+- **Optional:** Previous receipt SHA-256 hash (`previousReceiptHash`) for chaining, or a local receipt file / Obsigna socket path (`/var/run/obsigna.sock`).
+
+## Outputs
+
+- Validated JSON run receipt (separating `queued`, `running`, `completed`, and `failed` states, with `execution_id`, `state`, `evidence_ref`, and `humanPrincipal`).
+- Chain verification output (`obsigna receipt verify`) or an explicit fail-closed audit gap list when signing/chaining is missing.
+
+## Dependencies & Prerequisites
+
+- Optional external signing daemon: Obsigna (`obsigna-daemon` / `@obsigna/sdk-ts` or `obsigna` Python package) for Ed25519 signing outside the agent process.
+- When no signing daemon is installed, deterministic JSON receipts can still be emitted locally, but must be marked unsigned/unverified rather than claiming cryptographic tamper-evidence.
+
+## Permission & Blast-Radius Boundaries
+
+- **Key isolation:** Never store the receipt signing private key inside the agent process or environment; the signing daemon holds the key across a socket boundary.
+- **No secret leakage:** Sanitize tool arguments before writing receipts so credentials, API keys, and tokens are never persisted in audit logs.
+- **Human gate:** High-risk or irreversible actions (`reversible: false`) require an explicit `humanPrincipal` authorization reference before execution.
+
+## Failure Handling
+
+- If the signing daemon socket is unreachable or chain verification fails, **do not** report the run as verified or auditable; emit a failure/unverified status (`UNVERIFIED_NO_DAEMON` or `CHAIN_BROKEN`) and escalate for manual inspection.
+- If a run aborted mid-flight, still emit a terminal receipt with `state: "failed"` and exact `not_observed` gaps so partial work is never mistaken for completion.
 
 ## When to run
 

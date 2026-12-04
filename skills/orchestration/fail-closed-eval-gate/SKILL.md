@@ -11,6 +11,21 @@ Cost: every `claude plugin eval` run and every judge grader is a real model call
 or API key (`ANTHROPIC_API_KEY` in CI). Requires Claude Code v2.1.269 or later. The gate script
 itself is free, offline, zero-dependency Node 18+.
 
+## Inputs
+
+- **Required:** A `claude plugin eval --json results.json` output (`schemaVersion: 1`, two-arm `with` and `without` runs) or a plugin `evals/` directory to wire into CI.
+- **Optional:** Threshold flags (`--min-delta`, `--min-score`, `--min-positive-share`) and pinned `--model` / `--judge-model` identifiers.
+
+## Outputs
+
+- Fail-closed gate decision from `scripts/delta-gate.mjs` (exit `0` pass, `1` regression or missed threshold naming failing cases, `2` untrusted/partial input).
+- Concrete GitHub Actions step/workflow (`references/ci.md`) that fails the release check on partial runs, missing deltas, or skipped judge graders.
+
+## Permission boundaries
+
+- **Credential & spend cap:** Read `ANTHROPIC_API_KEY` from CI secrets only (never log or commit it), pass `--max-cost-usd` on every live eval invocation, and pass `--no-publish` so eval runs never publish artifacts externally.
+- **Human gate:** Never override a red gate (exit `1` or `2`) with an approving comment; relaxing thresholds or shipping without a passing gate requires explicit maintainer approval and a recorded rationale.
+
 ## The gap this closes
 
 `claude plugin eval` exits 0 when every case's with-plugin score meets `--threshold`. It also

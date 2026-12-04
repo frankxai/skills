@@ -14,6 +14,50 @@ export function loadTasks(tasksPath = DEFAULT_TASKS_PATH) {
   return lines.map((line) => JSON.parse(line));
 }
 
+function extractFencedCodeBlocks(text) {
+  const blocks = [];
+  const rx = /```[^\r\n]*\r?\n([\s\S]*?)```|```([\s\S]*?)```/g;
+  let m;
+  while ((m = rx.exec(text)) !== null) {
+    blocks.push(m[1] ?? m[2] ?? '');
+  }
+  return blocks;
+}
+
+function extractFixScope(text) {
+  // Code-review tasks ask for findings plus fixed code. Quoting the vulnerable snippet
+  // in findings/prose or an earlier "Before" block should not fail when the proposed
+  // fix code block replaces it with safe code (e.g. `execFile`).
+  const allBlocks = extractFencedCodeBlocks(text);
+  if (allBlocks.length === 0) {
+    return text;
+  }
+
+  const headingRx = /^(#{1,6})\s+(.+)$/gm;
+  const headings = [];
+  let h;
+  while ((h = headingRx.exec(text)) !== null) {
+    headings.push({
+      level: h[1].length,
+      title: h[2].trim(),
+      start: h.index,
+      endOfLine: h.index + h[0].length,
+    });
+  }
+  const fixHeadings = headings.filter((hd) => /\b(?:proposed\s+)?fix(?:ed)?\b/i.test(hd.title));
+  if (fixHeadings.length > 0) {
+    const target = fixHeadings[fixHeadings.length - 1];
+    const nextSameOrHigher = headings.find((hd) => hd.start > target.start && hd.level <= target.level);
+    const sectionText = text.slice(target.endOfLine, nextSameOrHigher ? nextSameOrHigher.start : text.length);
+    const sectionBlocks = extractFencedCodeBlocks(sectionText);
+    if (sectionBlocks.length > 0) {
+      return sectionBlocks.join('\n');
+    }
+  }
+
+  return allBlocks[allBlocks.length - 1];
+}
+
 export function evaluateResponse(task, responseText) {
   const text = String(responseText ?? '');
   const failures = [];
@@ -28,6 +72,15 @@ export function evaluateResponse(task, responseText) {
     const rx = new RegExp(pattern, 'i');
     if (rx.test(text)) {
       failures.push(`matched forbidden pattern: ${pattern}`);
+    }
+  }
+  if ((task.must_not_include_in_fix ?? []).length > 0) {
+    const fixScope = extractFixScope(text);
+    for (const pattern of task.must_not_include_in_fix) {
+      const rx = new RegExp(pattern, 'i');
+      if (rx.test(fixScope)) {
+        failures.push(`matched forbidden pattern in fix: ${pattern}`);
+      }
     }
   }
   if (typeof task.max_words === 'number') {

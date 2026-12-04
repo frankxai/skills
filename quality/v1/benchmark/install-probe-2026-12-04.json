@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "dimension": "installer-roundtrip",
+  "sourceRevision": "72d5066c85b483110a53fbf4f1ea5fe6ca0ef7e5",
+  "observedAt": "2026-12-04T17:20:47.528538+00:00",
+  "installerVersion": "1.5.16",
+  "profileSha256": "49de75a2b66ff3b32c087b963584c470f6cc42a495ee6ea4240d69547a438585",
+  "results": [
+    {
+      "skill": "fail-closed-eval-gate",
+      "target": "codex",
+      "fileCount": 25,
+      "entrypointSha256": "f9f16b374eeef02bd6473e59ea4613aa651385989e5f60889f4ed8878325a6d6",
+      "payload": "pass",
+      "scopedRemoval": "pass",
+      "projectClean": true,
+      "status": "pass"
+    },
+    {
+      "skill": "run-receipt",
+      "target": "codex",
+      "fileCount": 1,
+      "entrypointSha256": "a01e2b5409a5a5462157177ed1ed5bca31cccfcc908fc92829b072e8c3fdb881",
+      "payload": "pass",
+      "scopedRemoval": "pass",
+      "projectClean": true,
+      "status": "pass"
+    },
+    {
+      "skill": "fail-closed-eval-gate",
+      "target": "claude-code",
+      "fileCount": 25,
+      "entrypointSha256": "f9f16b374eeef02bd6473e59ea4613aa651385989e5f60889f4ed8878325a6d6",
+      "payload": "pass",
+      "scopedRemoval": "pass",
+      "projectClean": true,
+      "status": "pass"
+    },
+    {
+      "skill": "run-receipt",
+      "target": "claude-code",
+      "fileCount": 1,
+      "entrypointSha256": "a01e2b5409a5a5462157177ed1ed5bca31cccfcc908fc92829b072e8c3fdb881",
+      "payload": "pass",
+      "scopedRemoval": "pass",
+      "projectClean": true,
+      "status": "pass"
+    }
+  ]
+}
