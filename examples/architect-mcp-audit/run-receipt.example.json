@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "example": "architect-mcp-audit",
+  "state": "completed",
+  "checks": [
+    "rejects_shell_metacharacters_and_flag_injection",
+    "rejects_parent_directory_traversal",
+    "enforces_execFile_argument_array"
+  ],
+  "requires_human_gate_for": ["production_deploy", "write_scope_expansion"]
+}

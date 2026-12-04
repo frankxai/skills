@@ -1,0 +1,31 @@
+{
+  "name": "starlight-architect",
+  "version": "1.0.0",
+  "description": "Fifteen skills for AI architects: MCP design, orchestration, model routing, context engineering and design review for agent systems in production.",
+  "author": {
+    "name": "Frank Riemer",
+    "url": "https://frankx.ai"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/frankxai/skills",
+  "repository": "https://github.com/frankxai/skills",
+  "keywords": ["mcp", "orchestration", "model-routing", "context-engineering", "architecture", "evals"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Starlight Architect Skills",
+    "shortDescription": "Production agent architecture, MCP security, stop conditions, and eval gates.",
+    "longDescription": "Fifteen MIT-licensed SKILL.md modules with deterministic checks, negative controls, and a 24-task evaluation benchmark.",
+    "developerName": "Frank Riemer",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read"],
+    "websiteURL": "https://starlightintelligence.ai/architect-suite",
+    "privacyPolicyURL": "https://starlightintelligence.ai/privacy",
+    "termsOfServiceURL": "https://starlightintelligence.ai/terms",
+    "defaultPrompt": [
+      "Grill my multi-agent architecture before I build it",
+      "Audit this MCP tool handler for least privilege",
+      "Add bounded stop conditions and run receipts to this agent loop"
+    ],
+    "brandColor": "#C9A15C"
+  }
+}

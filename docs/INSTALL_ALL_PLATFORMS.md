@@ -1,0 +1,31 @@
+# Installing Starlight Architect Skills Across 6 AI Environments
+
+Each target platform uses its native mechanism. Verification status is reported honestly per target.
+
+| Platform | Native Mechanism | Install Command / Path | Verification Status |
+|---|---|---|---|
+| **Claude** (Claude Code / Cowork) | Native Plugin Marketplace + `~/.claude/skills/` | `/plugin marketplace add frankxai/skills` then `/plugin install starlight-architect@frankx-architect-skills` (or `npx skills add frankxai/skills`) | Validated via `.claude-plugin/plugin.json` & `quality/v1/check_install.py` |
+| **Codex** (OpenAI Codex CLI) | `.codex-plugin/plugin.json` + `~/.agents/skills/` | `npx skills add frankxai/skills` (select Codex) or copy `skills/<category>/<name>/` to `~/.agents/skills/<name>/` | Validated via `quality/install-profile.json` + `.codex-plugin/plugin.json` |
+| **ChatGPT** (Projects / MCP Connectors) | Remote Read-Only MCP (`https://starlightintelligence.ai/mcp`) + Project Instructions | Connect read-only MCP in ChatGPT Developer/Workspace Connectors, or paste compiled mission brief into Project Instructions | Documented (hosted MCP read-only; live ChatGPT directory listing pending human review) |
+| **Gemini** (Gemini CLI / Antigravity) | `gemini skills install` + `~/.gemini/skills/` | `gemini skills install https://github.com/frankxai/skills` (or copy `skills/*/*/` into `~/.gemini/skills/`) | Documented against Gemini CLI Agent Skills spec; live host probe pending |
+| **OpenCode** | `.opencode/skills/` or `opencode.json` | Copy `skills/*/*/` into `~/.config/opencode/skills/` or `.opencode/skills/` | Documented against OpenCode `SKILL.md` discovery; live host probe pending |
+| **Hermes** (Nous Hermes Agent) | `hermes skills install` -> `~/.hermes/skills/` | `hermes skills install frankxai/skills/skills/reviews/agent-design-review` (repeat per skill) | Documented against Hermes `agentskills.io` CLI; live host probe pending |
+
+## Local Usage (Zero Paid API Calls)
+
+1. Verify skill frontmatter and loader-corruption safety:
+   ```bash
+   node scripts/validate-skills.mjs
+   ```
+2. Audit all skills against the 12-criterion Starlight Quality Standard:
+   ```bash
+   node quality/v1/check_quality_standard.mjs --repo .
+   ```
+3. Run the deterministic benchmark & negative controls:
+   ```bash
+   node quality/v1/benchmark/run_benchmark.mjs --mode deterministic
+   ```
+4. Walk through the end-to-end MCP audit example:
+   ```bash
+   node --test examples/architect-mcp-audit/audit.test.mjs
+   ```

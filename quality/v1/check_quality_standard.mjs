@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+import { execSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+function findSkillDirs(skillsRoot) {
+  const found = [];
+  if (!existsSync(skillsRoot)) return found;
+  for (const cat of readdirSync(skillsRoot, { withFileTypes: true })) {
+    if (!cat.isDirectory()) continue;
+    const catPath = path.join(skillsRoot, cat.name);
+    if (existsSync(path.join(catPath, 'SKILL.md'))) {
+      found.push({ slug: cat.name, dir: catPath });
+      continue;
+    }
+    for (const entry of readdirSync(catPath, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const skillDir = path.join(catPath, entry.name);
+      if (existsSync(path.join(skillDir, 'SKILL.md'))) {
+        found.push({ slug: entry.name, dir: skillDir });
+      }
+    }
+  }
+  return found.sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+function hasHeadingOrPhrase(text, rx) {
+  return rx.test(text);
+}
+
+export function auditSkill(skillDir, slug, repoRoot) {
+  const skillMd = readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
+  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
+  const fm = fmMatch ? fmMatch[1] : '';
+  const hasDesc = /^description:\s*.+/m.test(fm);
+  const hasAntiTrigger = /not for|do not use|when not to|adjacent/i.test(skillMd);
+  const hasIo = hasHeadingOrPhrase(skillMd, /##\s*inputs?|##\s*outputs?|##\s*what it produces|##\s*deliverable|returns?:/i) || existsSync(path.join(skillDir, 'manifest.json'));
+  const hasDeps = hasHeadingOrPhrase(skillMd, /dependenc|prerequisit|requires|mcp|cli/i) || existsSync(path.join(skillDir, 'manifest.json'));
+  const hasExamples = existsSync(path.join(skillDir, 'examples')) || hasHeadingOrPhrase(skillMd, /##\s*example|```/i);
+
+  const evalsDir = path.join(skillDir, 'evals');
+  let evalFiles = [];
+  if (existsSync(evalsDir)) {
+    evalFiles = readdirSync(evalsDir, { recursive: true }).map(String);
+  }
+  const hasNormalEval = evalFiles.some((f) => /task|trigger|normal|baseline|writes|case\.ya?ml|prompt\.md/i.test(f));
+  const hasAdversarialEval = evalFiles.some((f) => /no-trigger|ignore|refus|adversarial|partial|negative/i.test(f));
+
+  const hasEvidenceReq = hasHeadingOrPhrase(skillMd, /evidence|receipt|verify|verification|proof|test/i) || existsSync(path.join(skillDir, 'tests'));
+  const hasPermissions = hasHeadingOrPhrase(skillMd, /permission|allowlist|least[- ]privilege|boundary|blast[- ]radius|human gate|budget|approval/i);
+  const hasPlatformCompat = existsSync(path.join(repoRoot, 'docs', 'INSTALL_ALL_PLATFORMS.md')) || existsSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'));
+  const hasFailureHandling = hasHeadingOrPhrase(skillMd, /fail|fallback|missing|missing tool|refuse|escalat|recover|stop/i);
+  const hasInstallDocs = existsSync(path.join(repoRoot, 'README.md')) && !/\$\d/.test(skillMd);
+  const hasOwner = existsSync(path.join(repoRoot, 'SUPPORT.md')) && existsSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'));
+  const hasBenchmarkReceipt = existsSync(path.join(repoRoot, 'quality', 'v1', 'benchmark', 'pilot-receipt-2026-12-04.json'));
+
+  const criteria = {
+    '01_professional_job': hasDesc && hasAntiTrigger ? 'VERIFIED' : hasDesc ? 'PARTIAL' : 'MISSING',
+    '02_clear_io': hasIo ? 'VERIFIED' : 'MISSING',
+    '03_explicit_dependencies': hasDeps ? 'VERIFIED' : 'PARTIAL',
+    '04_reproducible_examples': existsSync(path.join(skillDir, 'examples')) ? 'VERIFIED' : hasExamples ? 'PARTIAL' : 'MISSING',
+    '05_normal_and_adversarial_evals': hasNormalEval && hasAdversarialEval ? 'VERIFIED' : evalFiles.length > 0 ? 'PARTIAL' : 'MISSING',
+    '06_evidence_requirements': hasEvidenceReq ? 'VERIFIED' : 'MISSING',
+    '07_permission_boundaries': hasPermissions ? 'VERIFIED' : 'MISSING',
+    '08_platform_compatibility': hasPlatformCompat ? 'VERIFIED' : 'MISSING',
+    '09_failure_handling': hasFailureHandling ? 'VERIFIED' : 'MISSING',
+    '10_installation_docs': hasInstallDocs ? 'VERIFIED' : 'MISSING',
+    '11_maintenance_ownership': hasOwner ? 'VERIFIED' : 'MISSING',
+    '12_versioned_release_evidence': hasBenchmarkReceipt ? 'VERIFIED' : 'PARTIAL',
+  };
+
+  const vals = Object.values(criteria);
+  return {
+    slug,
+    path: path.relative(repoRoot, skillDir).replace(/\\/g, '/'),
+    verified_count: vals.filter((v) => v === 'VERIFIED').length,
+    partial_count: vals.filter((v) => v === 'PARTIAL').length,
+    missing_count: vals.filter((v) => v === 'MISSING').length,
+    criteria,
+  };
+}
+
+export function auditRepo(repoRoot) {
+  let sha = 'unknown';
+  try {
+    sha = execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+  } catch {
+    sha = 'untracked';
+  }
+  const skills = findSkillDirs(path.join(repoRoot, 'skills')).map(({ slug, dir }) => auditSkill(dir, slug, repoRoot));
+  return {
+    schema_version: '1.1.0',
+    repo: 'frankxai/skills',
+    commit_sha: sha,
+    generated_at: new Date().toISOString(),
+    total_skills: skills.length,
+    fully_verified_12_of_12: skills.filter((s) => s.verified_count === 12).length,
+    skills,
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || process.argv[1]?.endsWith('check_quality_standard.mjs')) {
+  const args = process.argv.slice(2);
+  const repoIdx = args.indexOf('--repo');
+  const outIdx = args.indexOf('--out');
+  const repoRoot = path.resolve(repoIdx >= 0 ? args[repoIdx + 1] : '.');
+  const report = auditRepo(repoRoot);
+  if (outIdx >= 0) {
+    const outPath = path.resolve(args[outIdx + 1]);
+    mkdirSync(path.dirname(outPath), { recursive: true });
+    writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  }
+  console.log(JSON.stringify({ total_skills: report.total_skills, fully_verified_12_of_12: report.fully_verified_12_of_12, commit_sha: report.commit_sha }));
+}

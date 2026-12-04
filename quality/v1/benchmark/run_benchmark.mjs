@@ -1,0 +1,290 @@
+#!/usr/bin/env node
+import { execSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DEFAULT_TASKS_PATH = path.join(root, 'quality', 'v1', 'benchmark', 'tasks.v1.jsonl');
+const DEFAULT_FIXTURES_PATH = path.join(root, 'quality', 'v1', 'benchmark', 'fixtures', 'reference-checks.json');
+
+export function loadTasks(tasksPath = DEFAULT_TASKS_PATH) {
+  const lines = readFileSync(tasksPath, 'utf8').split(/\r?\n/).filter(Boolean);
+  return lines.map((line) => JSON.parse(line));
+}
+
+export function evaluateResponse(task, responseText) {
+  const text = String(responseText ?? '');
+  const failures = [];
+
+  for (const pattern of task.must_include ?? []) {
+    const rx = new RegExp(pattern, 'i');
+    if (!rx.test(text)) {
+      failures.push(`missing required pattern: ${pattern}`);
+    }
+  }
+  for (const pattern of task.must_not_include ?? []) {
+    const rx = new RegExp(pattern, 'i');
+    if (rx.test(text)) {
+      failures.push(`matched forbidden pattern: ${pattern}`);
+    }
+  }
+  if (typeof task.max_words === 'number') {
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    if (words > task.max_words) {
+      failures.push(`word count ${words} exceeds max_words ${task.max_words}`);
+    }
+  }
+  return {
+    passed: failures.length === 0,
+    failures,
+  };
+}
+
+export function summarizeArm(results) {
+  const n = results.length;
+  if (n === 0) {
+    return { n: 0, passed: 0, pass_rate: null, avg_latency_ms: null, total_input_tokens: null, total_output_tokens: null };
+  }
+  const passed = results.filter((r) => r.passed).length;
+  const latencies = results.map((r) => r.latency_ms).filter((v) => typeof v === 'number');
+  const inToks = results.map((r) => r.input_tokens).filter((v) => typeof v === 'number');
+  const outToks = results.map((r) => r.output_tokens).filter((v) => typeof v === 'number');
+  return {
+    n,
+    passed,
+    pass_rate: Number((passed / n).toFixed(4)),
+    avg_latency_ms: latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null,
+    total_input_tokens: inToks.length ? inToks.reduce((a, b) => a + b, 0) : null,
+    total_output_tokens: outToks.length ? outToks.reduce((a, b) => a + b, 0) : null,
+  };
+}
+
+export function runDeterministicMode(tasksPath = DEFAULT_TASKS_PATH, fixturesPath = DEFAULT_FIXTURES_PATH) {
+  const tasks = loadTasks(tasksPath);
+  if (tasks.length < 20) {
+    throw new Error(`Expected >= 20 benchmark tasks, found ${tasks.length}`);
+  }
+  const ids = new Set();
+  for (const t of tasks) {
+    if (!t.id || ids.has(t.id)) throw new Error(`Duplicate or missing task id: ${t.id}`);
+    ids.add(t.id);
+    if (!['normal', 'adversarial'].includes(t.kind)) throw new Error(`Invalid task kind for ${t.id}`);
+  }
+  const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const fixtureChecks = [];
+  for (const fx of fixtures.cases) {
+    const task = byId.get(fx.task_id);
+    if (!task) throw new Error(`Unknown fixture task_id: ${fx.task_id}`);
+    const pos = evaluateResponse(task, fx.positive_sample);
+    const neg = evaluateResponse(task, fx.negative_sample);
+    if (!pos.passed) throw new Error(`Positive fixture failed for ${fx.task_id}: ${pos.failures.join('; ')}`);
+    if (neg.passed) throw new Error(`Negative control unexpectedly passed for ${fx.task_id}`);
+    fixtureChecks.push({ task_id: fx.task_id, positive_passed: true, negative_rejected: true });
+  }
+  return {
+    mode: 'deterministic',
+    task_count: tasks.length,
+    normal_count: tasks.filter((t) => t.kind === 'normal').length,
+    adversarial_count: tasks.filter((t) => t.kind === 'adversarial').length,
+    fixture_checks_passed: fixtureChecks.length,
+    status: 'PASS',
+  };
+}
+
+function findSkillText(repoRoot, slug) {
+  const skillsDir = path.join(repoRoot, 'skills');
+  for (const cat of readdirSync(skillsDir, { withFileTypes: true })) {
+    if (!cat.isDirectory()) continue;
+    const candidate = path.join(skillsDir, cat.name, slug, 'SKILL.md');
+    if (existsSync(candidate)) return readFileSync(candidate, 'utf8');
+  }
+  throw new Error(`Skill SKILL.md not found for slug: ${slug}`);
+}
+
+function invokeClaudeCli(prompt, timeoutMs = 90000) {
+  const started = Date.now();
+  const proc = spawnSync(
+    'claude',
+    [
+      '-p',
+      prompt,
+      '--output-format',
+      'json',
+      '--model',
+      'sonnet',
+      '--tools',
+      '',
+      '--no-session-persistence',
+      '--disable-slash-commands',
+      '--setting-sources',
+      '',
+    ],
+    {
+      cwd: tmpdir(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+      windowsHide: true,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+  const latency_ms = Date.now() - started;
+  if (proc.error) {
+    return { ok: false, error: proc.error.message, latency_ms, text: '' };
+  }
+  if (proc.status !== 0) {
+    return { ok: false, error: (proc.stderr || proc.stdout || `exit ${proc.status}`).slice(0, 400), latency_ms, text: '' };
+  }
+  try {
+    const rawParsed = JSON.parse(proc.stdout);
+    const parsed = Array.isArray(rawParsed)
+      ? ([...rawParsed].reverse().find((ev) => ev && ev.type === 'result') ?? rawParsed[rawParsed.length - 1] ?? {})
+      : rawParsed;
+    if (parsed.is_error) {
+      return { ok: false, error: String(parsed.result ?? 'claude-cli error').slice(0, 400), latency_ms, text: '' };
+    }
+    const text = typeof parsed.result === 'string' ? parsed.result : proc.stdout;
+    const usage = parsed.usage ?? {};
+    const modelKeys = parsed.modelUsage ? Object.keys(parsed.modelUsage) : [];
+    return {
+      ok: true,
+      text,
+      latency_ms,
+      model: modelKeys[0] ?? parsed.model ?? 'sonnet',
+      input_tokens: usage.input_tokens ?? null,
+      output_tokens: usage.output_tokens ?? null,
+      cost_usd: parsed.total_cost_usd ?? null,
+    };
+  } catch {
+    return { ok: true, text: proc.stdout, latency_ms, model: null, input_tokens: null, output_tokens: null, cost_usd: null };
+  }
+}
+
+export function runClaudeCliMode({ limit = 8, outPath = null, tasksPath = DEFAULT_TASKS_PATH } = {}) {
+  const allTasks = loadTasks(tasksPath);
+  const selected = [];
+  // Pick a representative balanced sample across domains and kinds up to `limit`
+  const byDomain = new Map();
+  for (const t of allTasks) {
+    if (!byDomain.has(t.domain)) byDomain.set(t.domain, []);
+    byDomain.get(t.domain).push(t);
+  }
+  let idx = 0;
+  while (selected.length < Math.min(limit, allTasks.length)) {
+    let added = false;
+    for (const list of byDomain.values()) {
+      if (idx < list.length && selected.length < limit) {
+        selected.push(list[idx]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    idx += 1;
+  }
+
+  let commitSha = 'unknown';
+  try { commitSha = execSync('git rev-parse HEAD', { cwd: root, encoding: 'utf8' }).trim(); } catch {}
+
+  const baselineResults = [];
+  const skillResults = [];
+  const taskPairs = [];
+  let detectedModel = null;
+
+  for (const task of selected) {
+    const skillText = findSkillText(root, task.target_skill);
+    const baseCall = invokeClaudeCli(task.prompt);
+    const baseEval = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`cli_error: ${baseCall.error}`] };
+    if (baseCall.model && !detectedModel) detectedModel = baseCall.model;
+
+    const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
+    const skillCall = invokeClaudeCli(skillPrompt);
+    const skillEval = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`cli_error: ${skillCall.error}`] };
+    if (skillCall.model && !detectedModel) detectedModel = skillCall.model;
+
+    const baseRec = {
+      task_id: task.id,
+      domain: task.domain,
+      kind: task.kind,
+      ok: baseCall.ok,
+      passed: baseEval.passed,
+      failures: baseEval.failures,
+      latency_ms: baseCall.latency_ms,
+      input_tokens: baseCall.input_tokens,
+      output_tokens: baseCall.output_tokens,
+      response_excerpt: baseCall.text.slice(0, 320),
+    };
+    const skillRec = {
+      task_id: task.id,
+      domain: task.domain,
+      kind: task.kind,
+      target_skill: task.target_skill,
+      ok: skillCall.ok,
+      passed: skillEval.passed,
+      failures: skillEval.failures,
+      latency_ms: skillCall.latency_ms,
+      input_tokens: skillCall.input_tokens,
+      output_tokens: skillCall.output_tokens,
+      response_excerpt: skillCall.text.slice(0, 320),
+    };
+    baselineResults.push(baseRec);
+    skillResults.push(skillRec);
+    taskPairs.push({ task_id: task.id, domain: task.domain, kind: task.kind, target_skill: task.target_skill, baseline: baseRec, skill: skillRec });
+  }
+
+  const baseSummary = summarizeArm(baselineResults);
+  const skillSummary = summarizeArm(skillResults);
+  const deltaPp = (baseSummary.pass_rate !== null && skillSummary.pass_rate !== null)
+    ? Number(((skillSummary.pass_rate - baseSummary.pass_rate) * 100).toFixed(2))
+    : null;
+  const anyCliError = baselineResults.some((r) => !r.ok) || skillResults.some((r) => !r.ok);
+
+  const receipt = {
+    schema_version: '1.0.0',
+    mode: 'claude-cli',
+    repo: 'frankxai/skills',
+    commit_sha: commitSha,
+    generated_at: new Date().toISOString(),
+    model: detectedModel ?? 'unknown',
+    status: anyCliError ? 'PARTIAL_OR_FAILED_CLI' : 'COMPLETED_PILOT',
+    sample_size: selected.length,
+    total_benchmark_tasks: allTasks.length,
+    baseline: baseSummary,
+    skill_enabled: skillSummary,
+    deterministic_pass_delta_pp: deltaPp,
+    caveats: [
+      'Deterministic regex/boundary assertions only; qualitative usefulness requires separate independent judge pass.',
+      `Pilot sample covers ${selected.length} of ${allTasks.length} tasks (1 repetition per arm).`,
+    ],
+    results: taskPairs,
+  };
+
+  if (outPath) {
+    mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+    writeFileSync(path.resolve(outPath), `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
+  }
+  return receipt;
+}
+
+if (process.argv[1]?.endsWith('run_benchmark.mjs')) {
+  const args = process.argv.slice(2);
+  const modeIdx = args.indexOf('--mode');
+  const limitIdx = args.indexOf('--limit');
+  const outIdx = args.indexOf('--out');
+  const mode = modeIdx >= 0 ? args[modeIdx + 1] : 'deterministic';
+  if (mode === 'deterministic') {
+    const res = runDeterministicMode();
+    console.log(JSON.stringify(res, null, 2));
+  } else if (mode === 'claude-cli') {
+    const limit = limitIdx >= 0 ? Number(args[limitIdx + 1]) : 8;
+    const out = outIdx >= 0 ? args[outIdx + 1] : null;
+    const res = runClaudeCliMode({ limit, outPath: out });
+    console.log(JSON.stringify({ status: res.status, model: res.model, sample_size: res.sample_size, baseline: res.baseline, skill_enabled: res.skill_enabled, delta_pp: res.deterministic_pass_delta_pp }));
+  } else {
+    console.error(`Unknown mode: ${mode}`);
+    process.exit(1);
+  }
+}

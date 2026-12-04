@@ -1,0 +1,325 @@
+{
+  "schema_version": "1.1.0",
+  "repo": "frankxai/skills",
+  "commit_sha": "a6231a92f834f84b9b941c6e16840d62fd5d561a",
+  "generated_at": "2026-12-04T15:54:31.852Z",
+  "total_skills": 15,
+  "fully_verified_12_of_12": 0,
+  "skills": [
+    {
+      "slug": "agent-design-review",
+      "path": "skills/reviews/agent-design-review",
+      "verified_count": 8,
+      "partial_count": 2,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "agent-stop-conditions",
+      "path": "skills/orchestration/agent-stop-conditions",
+      "verified_count": 10,
+      "partial_count": 1,
+      "missing_count": 1,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "VERIFIED",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "agentic-orchestration",
+      "path": "skills/orchestration/agentic-orchestration",
+      "verified_count": 7,
+      "partial_count": 2,
+      "missing_count": 3,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "claude-md",
+      "path": "skills/context/claude-md",
+      "verified_count": 7,
+      "partial_count": 2,
+      "missing_count": 3,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "claude-sdk",
+      "path": "skills/frameworks/claude-sdk",
+      "verified_count": 8,
+      "partial_count": 2,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "defuddle",
+      "path": "skills/tools/defuddle",
+      "verified_count": 7,
+      "partial_count": 1,
+      "missing_count": 4,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "VERIFIED",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "MISSING",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "MISSING",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "fail-closed-eval-gate",
+      "path": "skills/orchestration/fail-closed-eval-gate",
+      "verified_count": 9,
+      "partial_count": 0,
+      "missing_count": 3,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "MISSING",
+        "05_normal_and_adversarial_evals": "VERIFIED",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "langgraph-patterns",
+      "path": "skills/frameworks/langgraph-patterns",
+      "verified_count": 8,
+      "partial_count": 2,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "mcp-2025-patterns",
+      "path": "skills/mcp/mcp-2025-patterns",
+      "verified_count": 7,
+      "partial_count": 2,
+      "missing_count": 3,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "mcp-architecture",
+      "path": "skills/mcp/mcp-architecture",
+      "verified_count": 9,
+      "partial_count": 2,
+      "missing_count": 1,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "VERIFIED",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "mcp-least-privilege",
+      "path": "skills/mcp/mcp-least-privilege",
+      "verified_count": 10,
+      "partial_count": 1,
+      "missing_count": 1,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "VERIFIED",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "model-routing",
+      "path": "skills/models/model-routing",
+      "verified_count": 6,
+      "partial_count": 2,
+      "missing_count": 4,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "MISSING",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "MISSING",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "openai-agentkit",
+      "path": "skills/frameworks/openai-agentkit",
+      "verified_count": 8,
+      "partial_count": 2,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "PARTIAL",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "run-receipt",
+      "path": "skills/orchestration/run-receipt",
+      "verified_count": 9,
+      "partial_count": 1,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "PARTIAL",
+        "05_normal_and_adversarial_evals": "MISSING",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    },
+    {
+      "slug": "tool-allowlist",
+      "path": "skills/orchestration/tool-allowlist",
+      "verified_count": 10,
+      "partial_count": 0,
+      "missing_count": 2,
+      "criteria": {
+        "01_professional_job": "VERIFIED",
+        "02_clear_io": "MISSING",
+        "03_explicit_dependencies": "VERIFIED",
+        "04_reproducible_examples": "MISSING",
+        "05_normal_and_adversarial_evals": "VERIFIED",
+        "06_evidence_requirements": "VERIFIED",
+        "07_permission_boundaries": "VERIFIED",
+        "08_platform_compatibility": "VERIFIED",
+        "09_failure_handling": "VERIFIED",
+        "10_installation_docs": "VERIFIED",
+        "11_maintenance_ownership": "VERIFIED",
+        "12_versioned_release_evidence": "VERIFIED"
+      }
+    }
+  ]
+}
