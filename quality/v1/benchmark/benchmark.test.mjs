@@ -589,8 +589,9 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
       releaseCard: 'v1.0.0',
       testCounts: { passed: 10, failed: 0 },
     });
-    gitRun('checkout', '-');
     writeFileSync(path.join(benchDir, 'second-sha-receipt.json'), JSON.stringify(secondShaRun), 'utf8');
+    assert.equal(collectBenchmarkedSkills(gitTmp, secondSha).benchmarkedSkills.has(task0.target_skill), true);
+    gitRun('checkout', '-');
     assert.equal(collectBenchmarkedSkills(gitTmp, secondSha).benchmarkedSkills.size, 0);
     rmSync(path.join(benchDir, 'second-sha-receipt.json'));
 

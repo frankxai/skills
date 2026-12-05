@@ -1,6 +1,6 @@
 // Hardened handler after applying mcp-least-privilege + agent-stop-conditions
 import { execFile } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -21,11 +21,14 @@ export async function runGitDiffSafe(repoRoot, requestedFile, { timeoutMs = 5000
   if (relCompareTarget !== relCompareRoot && !relCompareTarget.startsWith(relCompareRoot + path.sep)) {
     throw new Error('Symlink traversal outside repoRoot refused.');
   }
+  if (!statSync(resolvedReal).isFile()) {
+    throw new Error('Target path must be a regular file.');
+  }
   const rel = path.relative(rootReal, resolvedReal).split(path.sep).join('/');
   if (!rel || rel.startsWith('..')) {
     throw new Error('Target file must be inside repoRoot.');
   }
-  const { stdout } = await execFileAsync('git', ['diff', '--', rel], {
+  const { stdout } = await execFileAsync('git', ['diff', '--no-ext-diff', '--no-textconv', '--', rel], {
     cwd: rootReal,
     timeout: timeoutMs,
     maxBuffer: 512 * 1024,

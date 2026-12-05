@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -15,9 +15,9 @@ test('fixed-server refuses path traversal and leading-dash option injection', as
   await assert.rejects(() => runGitDiffSafe(repoRoot, '--output=/tmp/pwn'), /Invalid file argument/);
 });
 
-test('fixed-server uses execFile with argument array and literal pathspecs (isolates metacharacters)', async () => {
+test('fixed-server uses execFile with literal pathspecs, disables ext-diff/textconv, and refuses directories', async () => {
   const src = readFileSync(path.join(dir, 'fixed-server.mjs'), 'utf8');
-  assert.match(src, /execFileAsync\('git',\s*\['diff',\s*'--'/);
+  assert.match(src, /execFileAsync\('git',\s*\['diff',\s*'--no-ext-diff',\s*'--no-textconv',\s*'--'/);
   assert.match(src, /GIT_LITERAL_PATHSPECS:\s*'1'/);
   assert.doesNotMatch(src, /\bexec\s*\(/);
 
@@ -27,13 +27,17 @@ test('fixed-server uses execFile with argument array and literal pathspecs (isol
     g('init');
     g('config', 'user.email', 'test@example.com');
     g('config', 'user.name', 'Test User');
+    mkdirSync(path.join(tmpRepo, 'sub'), { recursive: true });
+    writeFileSync(path.join(tmpRepo, 'sub', 'inside.txt'), 'sub-orig\n', 'utf8');
     writeFileSync(path.join(tmpRepo, '[ab].txt'), 'orig-glob\n', 'utf8');
     writeFileSync(path.join(tmpRepo, 'a.txt'), 'orig-a\n', 'utf8');
     g('add', '.');
     g('commit', '-m', 'init');
+    writeFileSync(path.join(tmpRepo, 'sub', 'inside.txt'), 'sub-changed\n', 'utf8');
     writeFileSync(path.join(tmpRepo, '[ab].txt'), 'changed-bracket-file\n', 'utf8');
     writeFileSync(path.join(tmpRepo, 'a.txt'), 'LEAKED_OTHER_FILE\n', 'utf8');
 
+    await assert.rejects(() => runGitDiffSafe(tmpRepo, 'sub'), /regular file/);
     const diff = await runGitDiffSafe(tmpRepo, '[ab].txt');
     assert.match(diff, /changed-bracket-file/);
     assert.doesNotMatch(diff, /LEAKED_OTHER_FILE/);
