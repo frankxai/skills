@@ -1,0 +1,206 @@
+[
+  {
+    "schemaVersion": "starlight.living_architecture.v1",
+    "id": "forward-deployed-engineering",
+    "slug": "forward-deployed-engineering",
+    "title": "Forward Deployed Engineering · 5-Day Sandbox Cutover",
+    "category": "forward-deployed",
+    "maturity": "production-blueprint",
+    "summary": "Reference blueprint separating read-only discovery, golden CLI evals, scoped OAuth MCP boundaries, and human-gated cutover receipts.",
+    "problemSolved": "Prevents permission sprawl, context bloat, and silent regressions when deploying customer workflows.",
+    "constraints": {
+      "targetP95LatencyMs": 1400,
+      "estimatedRunCostUsd": "USD 0.08 - USD 0.35 / run",
+      "deploymentTopology": "Buyer BYOK Harness + Isolated Edge Sandbox"
+    },
+    "lanes": [
+      { "id": "client-repo", "order": 0, "title": "01 · Client Boundary", "trustZone": "human-edge" },
+      { "id": "eval-harness", "order": 1, "title": "02 · Golden Evals", "trustZone": "harness-control" },
+      { "id": "mcp-gate", "order": 2, "title": "03 · OAuth MCP & Cutover", "trustZone": "external-boundary" }
+    ],
+    "nodes": [
+      {
+        "id": "repo-scope",
+        "laneId": "client-repo",
+        "row": 0,
+        "family": "human",
+        "label": "Failure Budget Contract",
+        "provider": "Customer Architect",
+        "protocol": "Read-only Allowlist",
+        "authBoundary": "Explicit read vs reversible write vs human-gated actions",
+        "failureFallback": "Reject write attempts outside scoped paths fail-closed.",
+        "humanGate": true
+      },
+      {
+        "id": "golden-eval",
+        "laneId": "eval-harness",
+        "row": 0,
+        "family": "eval-observability",
+        "label": "CLI Golden Eval Suite",
+        "provider": "Node Test Runner",
+        "protocol": "Deterministic JSON",
+        "authBoundary": "Anonymized fixtures only; zero production PII in test corpus",
+        "failureFallback": "Block merge and surface diff regression report.",
+        "humanGate": false
+      },
+      {
+        "id": "oauth-mcp",
+        "laneId": "mcp-gate",
+        "row": 0,
+        "family": "mcp-tool",
+        "label": "Streamable HTTP MCP",
+        "provider": "Scoped API Server",
+        "protocol": "OAuth 2.1 + Zod",
+        "authBoundary": "Short-lived OAuth tokens verified per tool call",
+        "failureFallback": "Fail closed on 429/503 with structured retry receipt.",
+        "humanGate": false
+      }
+    ],
+    "edges": [
+      { "id": "e1", "from": "repo-scope", "to": "golden-eval", "label": "Fixture Replay", "transport": "Local IPC", "trustCrossing": true },
+      { "id": "e2", "from": "golden-eval", "to": "oauth-mcp", "label": "Verified Cutover", "transport": "Streamable HTTP", "trustCrossing": true }
+    ],
+    "securityBoundaries": [
+      { "id": "sb-1", "title": "Fail-Closed Secret Guard", "enforcedBy": "gitleaks + mcp-doctor", "rule": "Env-var references only." }
+    ],
+    "humanApprovalGates": [
+      { "id": "hg-1", "action": "Cutover from sandbox branch to production tenant", "approver": "Customer Lead", "bindingArtifact": "Signed SHA + eval receipt" }
+    ]
+  },
+  {
+    "schemaVersion": "starlight.living_architecture.v1",
+    "id": "ai-native-company",
+    "slug": "ai-native-company",
+    "title": "AI-Native Company · 4 Governed Planes",
+    "category": "ai-native-company",
+    "maturity": "production-blueprint",
+    "summary": "Separates organic authority demand, BYOK product delivery, cross-harness SHA verification, and human-gated commerce.",
+    "problemSolved": "Protects gross margins while scaling multi-format software and media IP with lean teams.",
+    "constraints": {
+      "targetP95LatencyMs": 420,
+      "estimatedRunCostUsd": "USD 0 marginal BYOK compute",
+      "deploymentTopology": "Next.js Static/RSC + Cloudflare R2 + GitHub CI"
+    },
+    "lanes": [
+      { "id": "demand", "order": 0, "title": "01 · Organic Demand", "trustZone": "human-edge" },
+      { "id": "exec", "order": 1, "title": "02 · Product & R2 DAM", "trustZone": "memory-data" },
+      { "id": "verify", "order": 2, "title": "03 · Verifier & Spend Gate", "trustZone": "harness-control" }
+    ],
+    "nodes": [
+      {
+        "id": "role-hubs",
+        "laneId": "demand",
+        "row": 0,
+        "family": "skill-instruction",
+        "label": "Guides, Hubs & /llms.txt",
+        "provider": "Editorial Engine",
+        "protocol": "HTML + JSON-LD",
+        "authBoundary": "No synthetic metrics or fabricated benchmark claims",
+        "failureFallback": "Fallback to draft status if verification fails.",
+        "humanGate": false
+      },
+      {
+        "id": "r2-assets",
+        "laneId": "exec",
+        "row": 0,
+        "family": "database-storage",
+        "label": "Immutable R2 Visual Pin",
+        "provider": "Cloudflare R2",
+        "protocol": "SHA-256 Manifest",
+        "authBoundary": "Git stores lightweight checksum manifest; zero binary bloat",
+        "failureFallback": "Instant 1-line JSON rollback to v1 key.",
+        "humanGate": false
+      },
+      {
+        "id": "doctrine-zero",
+        "laneId": "verify",
+        "row": 0,
+        "family": "security-gate",
+        "label": "Doctrine 0 Spend Lock",
+        "provider": "Cross-Harness Gate",
+        "protocol": "SHA Signoff",
+        "authBoundary": "spendExecution: false enforced fail-closed in all catalogs",
+        "failureFallback": "Block deploy and campaign export until human approval.",
+        "humanGate": true
+      }
+    ],
+    "edges": [
+      { "id": "ac1", "from": "role-hubs", "to": "r2-assets", "label": "Asset Revision Pin", "transport": "HTTPS CDN", "trustCrossing": false },
+      { "id": "ac2", "from": "r2-assets", "to": "doctrine-zero", "label": "Release Verification", "transport": "GitHub PR Gate", "trustCrossing": true }
+    ],
+    "securityBoundaries": [
+      { "id": "ac-sb1", "title": "Doctrine 0 Capital Lock", "enforcedBy": "pr-gate + funnel tests", "rule": "Human approval required for spend, pricing, DNS, or external sends." }
+    ],
+    "humanApprovalGates": [
+      { "id": "ac-hg1", "action": "Activate paid ad budget or production checkout edit", "approver": "Founder", "bindingArtifact": "Signed release manifest" }
+    ]
+  },
+  {
+    "schemaVersion": "starlight.living_architecture.v1",
+    "id": "cloudflare-r2-visual-pipeline-previews",
+    "slug": "cloudflare-r2-visual-pipeline-previews",
+    "title": "Cloudflare R2 Visual Versioning & Edge Previews",
+    "category": "creator",
+    "maturity": "production-blueprint",
+    "summary": "Separates semantic Git visual revision pins from content-addressed R2 binaries and wrangler versions upload previews.",
+    "problemSolved": "Eliminates multi-GB Git repo bloat and enables instant creative rollback across funnels.",
+    "constraints": {
+      "targetP95LatencyMs": 180,
+      "estimatedRunCostUsd": "Cloudflare Workers Paid + R2 zero egress",
+      "deploymentTopology": "Cloudflare R2 + Workers Previews"
+    },
+    "lanes": [
+      { "id": "forge", "order": 0, "title": "01 · Asset Generation", "trustZone": "human-edge" },
+      { "id": "store", "order": 1, "title": "02 · R2 + Git Manifest", "trustZone": "memory-data" },
+      { "id": "edge", "order": 2, "title": "03 · Worker Preview", "trustZone": "external-boundary" }
+    ],
+    "nodes": [
+      {
+        "id": "svg-forge",
+        "laneId": "forge",
+        "row": 0,
+        "family": "agent",
+        "label": "SVG / Media Generator",
+        "provider": "SVG Compiler / Native",
+        "protocol": "Manifest Pin",
+        "authBoundary": "Paid video generation requires explicit approved plan ID",
+        "failureFallback": "Fallback to deterministic SVG plate cleanly.",
+        "humanGate": true
+      },
+      {
+        "id": "r2-manifest",
+        "laneId": "store",
+        "row": 0,
+        "family": "database-storage",
+        "label": "R2 Key + SHA-256 Index",
+        "provider": "Cloudflare R2",
+        "protocol": "Immutable Object",
+        "authBoundary": "Content-addressed keys embed 12-char SHA-256 digest",
+        "failureFallback": "Previous v1 asset stays cached and live forever.",
+        "humanGate": false
+      },
+      {
+        "id": "wrangler-preview",
+        "laneId": "edge",
+        "row": 0,
+        "family": "compute-runtime",
+        "label": "Wrangler Versions Preview",
+        "provider": "Cloudflare Workers",
+        "protocol": "workers.dev URL",
+        "authBoundary": "Read-only branch preview isolated from production DNS",
+        "failureFallback": "Revert pointer to previous Worker version UUID.",
+        "humanGate": false
+      }
+    ],
+    "edges": [
+      { "id": "rv1", "from": "svg-forge", "to": "r2-manifest", "label": "Immutable Put", "transport": "R2 API", "trustCrossing": true },
+      { "id": "rv2", "from": "r2-manifest", "to": "wrangler-preview", "label": "Zero-Egress Bind", "transport": "Edge Route", "trustCrossing": true }
+    ],
+    "securityBoundaries": [
+      { "id": "rv-sb1", "title": "Immutable R2 Integrity", "enforcedBy": "validateVisualPipelineManifest", "rule": "Every r2Key embeds sha256 prefix." }
+    ],
+    "humanApprovalGates": [
+      { "id": "rv-hg1", "action": "Promote preview visual revision into main manifest", "approver": "Brand Lead", "bindingArtifact": "Clean visual QA receipt" }
+    ]
+  }
+]

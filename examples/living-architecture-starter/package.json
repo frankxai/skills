@@ -1,0 +1,22 @@
+{
+  "name": "@frankxai/living-architecture-starter",
+  "version": "1.0.0",
+  "description": "Zero-dependency starter package compiling starlight.living_architecture.v1 specs to deterministic SVG/Mermaid diagrams and fail-closed n8n workflow previews.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "render": "node src/cli.mjs"
+  },
+  "keywords": [
+    "ai-architecture",
+    "svg",
+    "mermaid",
+    "n8n",
+    "security-boundaries",
+    "starlight"
+  ]
+}
