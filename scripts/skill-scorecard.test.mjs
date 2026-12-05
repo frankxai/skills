@@ -56,7 +56,7 @@ test('buildScorecard produces deterministic starlight.skills-scorecard.v1 output
       'receipts/ablation.receipt.json': JSON.stringify({
         schemaVersion: 1,
         skill: 'context/alpha-skill',
-        recordedAt: '2026-12-01T00:00:00Z',
+        recordedAt: new Date(Date.now() - 86_400_000).toISOString(),
         makerModel: 'claude-sonnet-4-6',
         graderModel: 'claude-opus-4-6',
         baselinePassRate: 0.4,
@@ -108,12 +108,16 @@ test('records failing unit tests and security failures honestly', () => {
   assert.equal(card.summary.securityCleanSkills, 0);
 });
 
-test('inspectAblationReceipt handles unsigned, self-graded, and flat receipts honestly', () => {
+test('inspectAblationReceipt handles unsigned, weak-sig, stale, self-graded, and out-of-bounds receipts honestly', () => {
   const root = makeFixtureRoot();
+  const nowMs = Date.parse('2026-12-05T00:00:00Z');
+  const freshIso = '2026-12-04T00:00:00Z';
+
   const unsigned = addSkill(root, 'tools', 'unsigned', {
     files: {
       'receipts/ablation.receipt.json': JSON.stringify({
         schemaVersion: 1,
+        recordedAt: freshIso,
         makerModel: 'sonnet',
         graderModel: 'opus',
         baselinePassRate: 0.4,
@@ -122,14 +126,15 @@ test('inspectAblationReceipt handles unsigned, self-graded, and flat receipts ho
       }),
     },
   });
-  assert.equal(inspectAblationReceipt(unsigned), 'unsigned');
+  assert.equal(inspectAblationReceipt(unsigned, { nowMs }), 'unsigned');
 
-  const selfGraded = addSkill(root, 'tools', 'self-graded', {
+  const weakSig = addSkill(root, 'tools', 'weak-sig', {
     files: {
       'receipts/ablation.receipt.json': JSON.stringify({
         schemaVersion: 1,
+        recordedAt: freshIso,
         makerModel: 'sonnet',
-        graderModel: 'sonnet',
+        graderModel: 'opus',
         baselinePassRate: 0.4,
         treatmentPassRate: 0.8,
         securityCritical: 0,
@@ -137,7 +142,55 @@ test('inspectAblationReceipt handles unsigned, self-graded, and flat receipts ho
       }),
     },
   });
-  assert.equal(inspectAblationReceipt(selfGraded), 'failed');
+  assert.equal(inspectAblationReceipt(weakSig, { nowMs }), 'unsigned');
+
+  const stale = addSkill(root, 'tools', 'stale', {
+    files: {
+      'receipts/ablation.receipt.json': JSON.stringify({
+        schemaVersion: 1,
+        recordedAt: '2026-10-01T00:00:00Z',
+        makerModel: 'sonnet',
+        graderModel: 'opus',
+        baselinePassRate: 0.4,
+        treatmentPassRate: 0.8,
+        securityCritical: 0,
+        signature: 'a'.repeat(64),
+      }),
+    },
+  });
+  assert.equal(inspectAblationReceipt(stale, { nowMs }), 'failed');
+
+  const outOfBounds = addSkill(root, 'tools', 'out-of-bounds', {
+    files: {
+      'receipts/ablation.receipt.json': JSON.stringify({
+        schemaVersion: 1,
+        recordedAt: freshIso,
+        makerModel: 'sonnet',
+        graderModel: 'opus',
+        baselinePassRate: 0.4,
+        treatmentPassRate: 1.4,
+        securityCritical: 0,
+        signature: 'a'.repeat(64),
+      }),
+    },
+  });
+  assert.equal(inspectAblationReceipt(outOfBounds, { nowMs }), 'invalid');
+
+  const selfGraded = addSkill(root, 'tools', 'self-graded', {
+    files: {
+      'receipts/ablation.receipt.json': JSON.stringify({
+        schemaVersion: 1,
+        recordedAt: freshIso,
+        makerModel: 'sonnet',
+        graderModel: 'sonnet',
+        baselinePassRate: 0.4,
+        treatmentPassRate: 0.8,
+        securityCritical: 0,
+        signature: 'c'.repeat(64),
+      }),
+    },
+  });
+  assert.equal(inspectAblationReceipt(selfGraded, { nowMs }), 'failed');
 
   const emptyDir = addSkill(root, 'tools', 'empty-evals');
   fs.mkdirSync(path.join(emptyDir, 'evals', 'empty-case'), { recursive: true });

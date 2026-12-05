@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { auditRepo } from '../check_quality_standard.mjs';
+import { auditRepo, collectBenchmarkedSkills } from '../check_quality_standard.mjs';
 import { runMultiHostProbes } from '../probe_multi_host.mjs';
 import { createApiProvider, evaluateResponse, loadTasks, runDeterministicMode, runJudgedComparison, summarizeArm } from './run_benchmark.mjs';
 
@@ -110,13 +111,56 @@ test('check_quality_standard audits all repo skills honestly via shared validato
     assert.ok(['not-yet-run', 'passed', 'failed', 'invalid', 'unsigned'].includes(s.ablation_status));
   }
   const bySlug = new Map(report.skills.map((s) => [s.slug, s]));
-  // Skills in the completed n=6 pilot receipt earn VERIFIED on criterion 12 (5/16 skills)
-  assert.equal(bySlug.get('mcp-least-privilege')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
-  assert.equal(bySlug.get('agent-design-review')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
-  assert.equal(bySlug.get('model-routing')?.criteria['12_versioned_release_evidence'], 'VERIFIED');
-  // Skills NOT in the pilot receipt and with no ablation receipt stay PARTIAL (not falsely VERIFIED)
+  // Pilot receipt predates HEAD and lacks release_card/test_counts/full-suite COMPLETED status -> PARTIAL, never VERIFIED
+  assert.equal(bySlug.get('mcp-least-privilege')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
+  assert.equal(bySlug.get('agent-design-review')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
+  assert.equal(bySlug.get('model-routing')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
   assert.equal(bySlug.get('tool-allowlist')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
   assert.equal(bySlug.get('agent-stop-conditions')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
+});
+
+test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, release card, clean test counts, and passing skill rows', () => {
+  const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-gate-'));
+  try {
+    const benchDir = path.join(tmpRoot, 'quality', 'v1', 'benchmark');
+    mkdirSync(benchDir, { recursive: true });
+    const headSha = '1'.repeat(40);
+    const otherSha = '2'.repeat(40);
+
+    const writeBenchReceipt = (name, doc) =>
+      writeFileSync(path.join(benchDir, name), JSON.stringify(doc, null, 2), 'utf8');
+
+    writeBenchReceipt('stale-receipt.json', {
+      status: 'COMPLETED',
+      commit_sha: otherSha,
+      release_card: 'v1.0.0',
+      test_counts: { passed: 10, failed: 0 },
+      total_benchmark_tasks: 1,
+      results: [{ target_skill: 'stale-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } }],
+    });
+
+    const staleCtx = collectBenchmarkedSkills(tmpRoot, headSha);
+    assert.equal(staleCtx.hasRepoBenchmarkReceipt, true);
+    assert.equal(staleCtx.benchmarkedSkills.has('stale-skill'), false);
+
+    writeBenchReceipt('full-receipt.json', {
+      status: 'COMPLETED',
+      commit_sha: headSha,
+      release_card: 'v1.0.0',
+      test_counts: { passed: 36, failed: 0 },
+      total_benchmark_tasks: 2,
+      results: [
+        { target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { target_skill: 'failing-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: false, failures: ['missing check'] } },
+      ],
+    });
+
+    const pinnedCtx = collectBenchmarkedSkills(tmpRoot, headSha);
+    assert.equal(pinnedCtx.benchmarkedSkills.has('verified-skill'), true);
+    assert.equal(pinnedCtx.benchmarkedSkills.has('failing-skill'), false);
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });
 
 test('createApiProvider fails closed without keys and runJudgedComparison rejects same-family self-judging', async () => {
@@ -153,6 +197,21 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
   assert.equal(judged.baseline.passed, 0);
   assert.equal(judged.skill_enabled.passed, 1);
   assert.equal(judged.delta_pp, 100);
+
+  const stringBoolJudge = {
+    name: 'mock-gpt-malformed-judge',
+    family: 'openai',
+    async invoke() {
+      return { ok: true, text: '{"baseline_pass": "false", "skill_pass": "true"}', latency_ms: 8 };
+    },
+  };
+  const malformed = await runJudgedComparison({ tasks: [task0], execProvider: execArms, judgeProvider: stringBoolJudge, reps: 1, repoRoot: root });
+  assert.equal(malformed.baseline.passed, 0);
+  assert.equal(malformed.skill_enabled.passed, 0);
+  assert.equal(malformed.results.baseline[0].ok, false);
+  assert.equal(malformed.results.baseline[0].judge_passed, null);
+  assert.equal(malformed.results.skill_enabled[0].ok, false);
+  assert.equal(malformed.results.skill_enabled[0].judge_passed, null);
 });
 
 test('runMultiHostProbes verifies Gemini CLI roundtrip and OpenCode/Hermes workspace layouts in sandbox', () => {

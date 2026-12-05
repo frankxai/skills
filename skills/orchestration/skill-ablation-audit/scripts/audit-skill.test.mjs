@@ -149,9 +149,25 @@ test('fails on token budget (> 256) and body line budget (> 500)', () => {
   assert.match(r2.out, /body-lines-budget/);
 });
 
-test('fails with exit 1 when --require-receipt is passed without a receipt, and exit 2 on malformed/missing receipt', () => {
+test('fails with exit 1 when --require-receipt is passed without a receipt, or unsigned/placeholder signature, and exit 2 on malformed/missing receipt', () => {
   const dir = makeSkill();
   assert.equal(runAudit([dir, '--require-receipt', '--now', '2026-12-04']).code, 1);
+
+  const unsignedReceipt = writeReceipt({ signature: undefined });
+  const rUnsigned = runAudit([dir, '--receipt', unsignedReceipt, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rUnsigned.code, 1);
+  assert.match(rUnsigned.out, /ablation-unsigned/);
+
+  const weakSigReceipt = writeReceipt({ signature: 'sig' });
+  const rWeakSig = runAudit([dir, '--receipt', weakSigReceipt, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rWeakSig.code, 1);
+  assert.match(rWeakSig.out, /ablation-unsigned/);
+
+  const mismatchDelta = writeReceipt({ accuracyDelta: 0.99 });
+  const rMismatch = runAudit([dir, '--receipt', mismatchDelta, '--now', '2026-12-04']);
+  assert.equal(rMismatch.code, 1);
+  assert.match(rMismatch.out, /ablation-delta-mismatch/);
+
   assert.equal(runAudit([dir, '--receipt', path.join(tmp, 'missing.json')]).code, 2);
 
   const badJson = path.join(tmp, 'bad.json');

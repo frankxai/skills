@@ -6,6 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSkillDir } from './validate-skills.mjs';
+import {
+  evaluateAblationReceipt,
+  loadAblationReceipt,
+} from '../skills/orchestration/skill-ablation-audit/scripts/audit-skill.mjs';
 
 const REPO_ROOT = path.join(import.meta.dirname, '..');
 const DEFAULT_SKILLS_ROOT = path.join(REPO_ROOT, 'skills');
@@ -87,42 +91,27 @@ export function runSkillTests(skillDir, testRelPaths) {
   return { ...counts, exitCode: res.status ?? 1 };
 }
 
-function hasValidSignature(sig) {
-  if (typeof sig === 'string') return sig.trim().length > 0;
-  if (sig && typeof sig === 'object' && !Array.isArray(sig)) {
-    const token = sig.digest ?? sig.value ?? sig.signature;
-    return typeof token === 'string' && token.trim().length > 0;
-  }
-  return false;
-}
-
-export function inspectAblationReceipt(skillDir) {
+export function inspectAblationReceipt(skillDir, { nowMs = Date.now(), maxAgeDays = 30 } = {}) {
   const receiptFile = path.join(skillDir, 'receipts', 'ablation.receipt.json');
   if (!fs.existsSync(receiptFile)) return 'not-yet-run';
 
-  let doc;
+  let receipt;
   try {
-    doc = JSON.parse(fs.readFileSync(receiptFile, 'utf8'));
+    receipt = loadAblationReceipt(receiptFile);
   } catch {
     return 'invalid';
   }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return 'invalid';
-  if (doc.schemaVersion !== 1 && doc.schema !== 'starlight.ablation-receipt.v1') return 'invalid';
-  if (!hasValidSignature(doc.signature)) return 'unsigned';
 
-  const validRates =
-    Number.isFinite(doc.baselinePassRate) &&
-    Number.isFinite(doc.treatmentPassRate) &&
-    doc.treatmentPassRate > doc.baselinePassRate;
-  const cleanSecurity = Number.isInteger(doc.securityCritical) && doc.securityCritical === 0;
-  const independentGrader =
-    typeof doc.makerModel === 'string' &&
-    typeof doc.graderModel === 'string' &&
-    doc.makerModel.trim().length > 0 &&
-    doc.graderModel.trim().length > 0 &&
-    doc.makerModel.trim().toLowerCase() !== doc.graderModel.trim().toLowerCase();
-
-  return validRates && cleanSecurity && independentGrader ? 'passed' : 'failed';
+  const res = evaluateAblationReceipt(receipt, {
+    nowMs,
+    maxAgeDays,
+    requireSignature: true,
+  });
+  if (res.pass) return 'passed';
+  if (res.failures.length > 0 && res.failures.every((f) => f.code === 'ablation-unsigned')) {
+    return 'unsigned';
+  }
+  return 'failed';
 }
 
 export function buildScorecard({ root = DEFAULT_SKILLS_ROOT, runTests = true } = {}) {

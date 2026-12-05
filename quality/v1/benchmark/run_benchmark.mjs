@@ -473,8 +473,17 @@ export async function runJudgedComparison({
           if (m) jParsed = JSON.parse(m[0]);
         } catch {}
       }
-      baseResults.push({ task_id: task.id, rep, ok: baseCall.ok, passed: baseDet.passed && (jParsed ? Boolean(jParsed.baseline_pass) : false), deterministic_passed: baseDet.passed, judge_passed: jParsed ? Boolean(jParsed.baseline_pass) : null, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null });
-      skillResults.push({ task_id: task.id, rep, ok: skillCall.ok, passed: skillDet.passed && (jParsed ? Boolean(jParsed.skill_pass) : false), deterministic_passed: skillDet.passed, judge_passed: jParsed ? Boolean(jParsed.skill_pass) : null, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null });
+      const hasValidJudge =
+        Boolean(jCall.ok) &&
+        jParsed !== null &&
+        typeof jParsed === 'object' &&
+        !Array.isArray(jParsed) &&
+        typeof jParsed.baseline_pass === 'boolean' &&
+        typeof jParsed.skill_pass === 'boolean';
+      const baseJudge = hasValidJudge ? jParsed.baseline_pass : null;
+      const skillJudge = hasValidJudge ? jParsed.skill_pass : null;
+      baseResults.push({ task_id: task.id, rep, ok: Boolean(baseCall.ok) && hasValidJudge, passed: baseDet.passed && baseJudge === true, deterministic_passed: baseDet.passed, judge_passed: baseJudge, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null });
+      skillResults.push({ task_id: task.id, rep, ok: Boolean(skillCall.ok) && hasValidJudge, passed: skillDet.passed && skillJudge === true, deterministic_passed: skillDet.passed, judge_passed: skillJudge, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null });
     }
   }
   const baseSummary = summarizeArm(baseResults);

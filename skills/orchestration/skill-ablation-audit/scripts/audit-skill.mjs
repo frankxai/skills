@@ -193,11 +193,33 @@ export function loadAblationReceipt(file) {
   return { ...doc, _recordedAtMs: parsedTime.ms, _recordedAtIso: parsedTime.clean };
 }
 
-export function evaluateAblationReceipt(receipt, { nowMs, maxAgeDays = 30 } = {}) {
+const SIGNATURE_TOKEN_RE = /^(?:(?:ed25519|sha256|hmac-sha256):)?[A-Za-z0-9+/_=-]{16,}$/;
+
+export function hasValidSignature(sig) {
+  if (typeof sig === 'string') return SIGNATURE_TOKEN_RE.test(sig.trim());
+  if (sig && typeof sig === 'object' && !Array.isArray(sig)) {
+    if (sig.algorithm !== undefined && (typeof sig.algorithm !== 'string' || !sig.algorithm.trim())) {
+      return false;
+    }
+    const token = sig.digest ?? sig.value ?? sig.signature;
+    return typeof token === 'string' && SIGNATURE_TOKEN_RE.test(token.trim());
+  }
+  return false;
+}
+
+export function evaluateAblationReceipt(receipt, { nowMs = Date.now(), maxAgeDays = 30, requireSignature = false } = {}) {
   const failures = [];
   const warnings = [];
   const delta = Number((receipt.treatmentPassRate - receipt.baselinePassRate).toFixed(4));
 
+  if (receipt.accuracyDelta !== undefined) {
+    if (!Number.isFinite(receipt.accuracyDelta) || Math.abs(receipt.accuracyDelta - delta) > 1e-4) {
+      failures.push({
+        code: 'ablation-delta-mismatch',
+        message: `accuracyDelta (${receipt.accuracyDelta}) does not match treatmentPassRate - baselinePassRate (${delta})`,
+      });
+    }
+  }
   if (receipt.securityCritical > 0) {
     failures.push({
       code: 'ablation-security-critical',
@@ -230,11 +252,15 @@ export function evaluateAblationReceipt(receipt, { nowMs, maxAgeDays = 30 } = {}
     });
   }
 
-  if (!receipt.signature) {
-    warnings.push({
+  if (!hasValidSignature(receipt.signature)) {
+    const unsignedIssue = {
       code: 'ablation-unsigned',
-      message: 'ablation receipt has no signature field',
-    });
+      message: requireSignature
+        ? 'ablation receipt lacks a valid cryptographic signature (--require-receipt)'
+        : 'ablation receipt lacks a valid signature field',
+    };
+    if (requireSignature) failures.push(unsignedIssue);
+    else warnings.push(unsignedIssue);
   }
 
   return {
@@ -384,7 +410,11 @@ export function auditSkill(skillDir, opts = {}) {
   let ablation = { status: 'not-yet-run', delta: null, ageDays: null };
   if (receiptPath) {
     const receipt = loadAblationReceipt(receiptPath);
-    const evalRes = evaluateAblationReceipt(receipt, { nowMs, maxAgeDays });
+    const evalRes = evaluateAblationReceipt(receipt, {
+      nowMs,
+      maxAgeDays,
+      requireSignature: Boolean(opts.requireReceipt),
+    });
     ablation = {
       status: evalRes.pass ? 'pass' : 'fail',
       delta: evalRes.delta,

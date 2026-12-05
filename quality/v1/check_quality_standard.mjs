@@ -30,8 +30,35 @@ function hasHeadingOrPhrase(text, rx) {
   return rx.test(text);
 }
 
-export function collectBenchmarkedSkills(repoRoot) {
+function readHeadSha(repoRoot) {
+  try {
+    return execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+  } catch {
+    return 'untracked';
+  }
+}
+
+function hasValidReleaseCard(card) {
+  if (typeof card === 'string') return card.trim().length > 0;
+  return Boolean(card && typeof card === 'object' && !Array.isArray(card) && Object.keys(card).length > 0);
+}
+
+function hasCleanTestCounts(counts) {
+  return Boolean(
+    counts &&
+      typeof counts === 'object' &&
+      !Array.isArray(counts) &&
+      Number.isInteger(counts.passed) &&
+      counts.passed >= 0 &&
+      Number.isInteger(counts.failed) &&
+      counts.failed === 0
+  );
+}
+
+export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
+  const expectedSha = currentSha ?? readHeadSha(repoRoot);
+  const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
   const benchmarkedSkills = new Set();
   let hasRepoBenchmarkReceipt = false;
   if (!existsSync(benchDir)) {
@@ -43,10 +70,38 @@ export function collectBenchmarkedSkills(repoRoot) {
       const doc = JSON.parse(readFileSync(path.join(benchDir, file), 'utf8'));
       if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
         hasRepoBenchmarkReceipt = true;
-        for (const row of Array.isArray(doc.results) ? doc.results : []) {
-          if (row?.target_skill && row.baseline?.ok && row.skill?.ok) {
-            benchmarkedSkills.add(row.target_skill);
-          }
+      }
+      const isComplete = doc?.status === 'COMPLETED';
+      const hasPinnedSha =
+        typeof doc?.commit_sha === 'string' &&
+        /^[0-9a-f]{40}$/i.test(doc.commit_sha) &&
+        (!shaPinnedCheck || doc.commit_sha.toLowerCase() === expectedSha.toLowerCase());
+      const results = Array.isArray(doc?.results) ? doc.results : [];
+      const coversSuite =
+        results.length > 0 &&
+        (!Number.isInteger(doc?.total_benchmark_tasks) || results.length >= doc.total_benchmark_tasks);
+      if (
+        !isComplete ||
+        !hasPinnedSha ||
+        !hasValidReleaseCard(doc?.release_card) ||
+        !hasCleanTestCounts(doc?.test_counts) ||
+        !coversSuite
+      ) {
+        continue;
+      }
+
+      const rowsBySkill = new Map();
+      for (const row of results) {
+        if (!row?.target_skill) continue;
+        if (!rowsBySkill.has(row.target_skill)) rowsBySkill.set(row.target_skill, []);
+        rowsBySkill.get(row.target_skill).push(row);
+      }
+      for (const [skillSlug, rows] of rowsBySkill) {
+        const allOk = rows.every((r) => r.baseline?.ok === true && r.skill?.ok === true);
+        const failuresRetained = rows.every((r) => r.skill?.passed === true || Array.isArray(r.skill?.failures));
+        const hasPassingSkillRow = rows.some((r) => r.skill?.passed === true);
+        if (allOk && failuresRetained && hasPassingSkillRow) {
+          benchmarkedSkills.add(skillSlug);
         }
       }
     } catch {
@@ -122,13 +177,8 @@ export function auditSkill(skillDir, slug, repoRoot, benchmarkContext = null) {
 }
 
 export function auditRepo(repoRoot) {
-  let sha = 'unknown';
-  try {
-    sha = execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
-  } catch {
-    sha = 'untracked';
-  }
-  const benchmarkContext = collectBenchmarkedSkills(repoRoot);
+  const sha = readHeadSha(repoRoot);
+  const benchmarkContext = collectBenchmarkedSkills(repoRoot, sha);
   const skills = findSkillDirs(path.join(repoRoot, 'skills')).map(({ slug, dir }) =>
     auditSkill(dir, slug, repoRoot, benchmarkContext)
   );
