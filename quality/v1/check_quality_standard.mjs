@@ -149,7 +149,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         }
         seenPairs.add(pairKey);
       }
-      const noIncompleteFlag = doc?.incomplete_runs === undefined || doc.incomplete_runs === 0;
+      const noIncompleteFlag = doc?.incomplete_runs === 0;
       const expectedRowCount = hasValidReps ? expectedTasks.size * reps : -1;
       const coversSuite =
         noIncompleteFlag &&
