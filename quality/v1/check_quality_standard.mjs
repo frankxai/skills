@@ -55,14 +55,41 @@ function hasCleanTestCounts(counts) {
   );
 }
 
-function hasValidArmEvidence(arm) {
+function hasValidArmEvidence(arm, requireJudgeFields = false) {
   if (!arm || typeof arm !== 'object' || arm.ok !== true || typeof arm.passed !== 'boolean') return false;
+  if (requireJudgeFields) {
+    if (typeof arm.deterministic_passed !== 'boolean' || typeof arm.judge_passed !== 'boolean') return false;
+  }
   if (arm.passed === true) return true;
   return (
     Array.isArray(arm.failures) &&
     arm.failures.length > 0 &&
     arm.failures.every((msg) => typeof msg === 'string' && msg.trim().length > 0)
   );
+}
+
+function hasValidHumanCalibration(cal) {
+  return Boolean(
+    cal &&
+      typeof cal === 'object' &&
+      !Array.isArray(cal) &&
+      typeof cal.reviewer === 'string' &&
+      cal.reviewer.trim().length > 0 &&
+      typeof cal.calibrated_at === 'string' &&
+      Number.isFinite(Date.parse(cal.calibrated_at)),
+  );
+}
+
+function hasIndependentJudgeMetadata(doc) {
+  if (typeof doc?.exec_provider !== 'string' || !doc.exec_provider.trim()) return false;
+  if (typeof doc?.judge_provider !== 'string' || !doc.judge_provider.trim()) return false;
+  if (doc.exec_provider.trim().toLowerCase() === doc.judge_provider.trim().toLowerCase()) return false;
+  if (doc?.exec_family !== undefined || doc?.judge_family !== undefined) {
+    if (typeof doc?.exec_family !== 'string' || !doc.exec_family.trim()) return false;
+    if (typeof doc?.judge_family !== 'string' || !doc.judge_family.trim()) return false;
+    if (doc.exec_family.trim().toLowerCase() === doc.judge_family.trim().toLowerCase()) return false;
+  }
+  return true;
 }
 
 function loadExpectedTasks(benchDir) {
@@ -158,8 +185,14 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         allRowsMatchPairs &&
         results.length === expectedRowCount &&
         seenPairs.size === expectedRowCount;
+      const hasHumanCalibration = hasValidHumanCalibration(doc?.human_calibration);
+      const hasIndependentJudge = hasIndependentJudgeMetadata(doc);
+      const hasIndependentGrading = hasHumanCalibration || hasIndependentJudge;
+      const requireJudgeFields = !hasHumanCalibration && hasIndependentJudge;
       const failuresRetained = results.every(
-        (r) => hasValidArmEvidence(r.baseline) && hasValidArmEvidence(r.skill),
+        (r) =>
+          hasValidArmEvidence(r.baseline, requireJudgeFields) &&
+          hasValidArmEvidence(r.skill, requireJudgeFields),
       );
       if (
         !isComplete ||
@@ -167,6 +200,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         !hasValidReleaseCard(doc?.release_card) ||
         !hasCleanTestCounts(doc?.test_counts) ||
         !coversSuite ||
+        !hasIndependentGrading ||
         !failuresRetained
       ) {
         continue;

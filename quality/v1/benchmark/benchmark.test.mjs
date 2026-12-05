@@ -180,13 +180,29 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       total_benchmark_tasks: 2,
       repetitions: 1,
       incomplete_runs: 0,
+      exec_provider: 'anthropic-api',
+      exec_family: 'anthropic',
+      judge_provider: 'openai-api',
+      judge_family: 'openai',
       results: [
-        { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, passed: false, failures: ['missing execFile'] }, skill: { ok: true, passed: true, failures: [] } },
-        { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: false, failures: ['missing check'] } },
+        {
+          task_id: 't-1',
+          rep: 1,
+          target_skill: 'verified-skill',
+          baseline: { ok: true, passed: false, deterministic_passed: false, judge_passed: false, failures: ['missing execFile'] },
+          skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: true, failures: [] },
+        },
+        {
+          task_id: 't-2',
+          rep: 1,
+          target_skill: 'failing-skill',
+          baseline: { ok: true, passed: false, deterministic_passed: false, judge_passed: false, failures: ['missing check'] },
+          skill: { ok: true, passed: false, deterministic_passed: false, judge_passed: false, failures: ['missing check'] },
+        },
       ],
     });
 
-    // Ensure dropped-failures / malformed-arm / incomplete-row / missing-repetition / omitted-incomplete_runs receipts do not credit any skill
+    // Ensure dropped-failures / malformed-arm / incomplete-row / missing-repetition / omitted-incomplete_runs / ungraded receipts do not credit any skill
     const isolatedDropRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-drop-'));
     try {
       mkdirSync(path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark'), { recursive: true });
@@ -195,20 +211,43 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
         `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
         'utf8',
       );
+      const baseMeta = {
+        status: 'COMPLETED',
+        commit_sha: headSha,
+        release_card: 'v1.0.0',
+        test_counts: { passed: 36, failed: 0 },
+        total_benchmark_tasks: 2,
+        repetitions: 1,
+        incomplete_runs: 0,
+        exec_provider: 'anthropic-api',
+        exec_family: 'anthropic',
+        judge_provider: 'openai-api',
+        judge_family: 'openai',
+      };
+      const okRows = [
+        {
+          task_id: 't-1',
+          rep: 1,
+          target_skill: 'verified-skill',
+          baseline: { ok: true, passed: false, deterministic_passed: false, judge_passed: false, failures: ['x'] },
+          skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: true, failures: [] },
+        },
+        {
+          task_id: 't-2',
+          rep: 1,
+          target_skill: 'failing-skill',
+          baseline: { ok: true, passed: false, deterministic_passed: false, judge_passed: false, failures: ['x'] },
+          skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: true, failures: [] },
+        },
+      ];
       const dropReceiptFile = path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'drop-receipt.json');
       writeFileSync(
         dropReceiptFile,
         JSON.stringify({
-          status: 'COMPLETED',
-          commit_sha: headSha,
-          release_card: 'v1.0.0',
-          test_counts: { passed: 36, failed: 0 },
-          total_benchmark_tasks: 2,
-          repetitions: 1,
-          incomplete_runs: 0,
+          ...baseMeta,
           results: [
-            { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
+            { ...okRows[0], baseline: { ok: true, passed: false, deterministic_passed: false, judge_passed: false } },
+            okRows[1],
           ],
         }),
         'utf8',
@@ -217,16 +256,10 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       writeFileSync(
         dropReceiptFile,
         JSON.stringify({
-          status: 'COMPLETED',
-          commit_sha: headSha,
-          release_card: 'v1.0.0',
-          test_counts: { passed: 36, failed: 0 },
-          total_benchmark_tasks: 2,
-          repetitions: 1,
-          incomplete_runs: 0,
+          ...baseMeta,
           results: [
-            { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, failures: [null] }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
+            { ...okRows[0], baseline: { ok: true, deterministic_passed: false, judge_passed: false, failures: [null] } },
+            okRows[1],
           ],
         }),
         'utf8',
@@ -235,16 +268,10 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       writeFileSync(
         dropReceiptFile,
         JSON.stringify({
-          status: 'COMPLETED',
-          commit_sha: headSha,
-          release_card: 'v1.0.0',
-          test_counts: { passed: 36, failed: 0 },
-          total_benchmark_tasks: 2,
-          repetitions: 1,
-          incomplete_runs: 0,
+          ...baseMeta,
           results: [
-            { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['timeout'] }, skill: { ok: false, passed: false, failures: ['timeout'] } },
+            okRows[0],
+            { ...okRows[1], skill: { ok: false, passed: false, deterministic_passed: false, judge_passed: false, failures: ['timeout'] } },
           ],
         }),
         'utf8',
@@ -254,40 +281,45 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       writeFileSync(
         dropReceiptFile,
         JSON.stringify({
-          status: 'COMPLETED',
-          commit_sha: headSha,
-          release_card: 'v1.0.0',
-          test_counts: { passed: 36, failed: 0 },
-          total_benchmark_tasks: 2,
+          ...baseMeta,
           repetitions: 2,
-          incomplete_runs: 0,
           results: [
-            { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 2, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
+            okRows[0],
+            okRows[1],
+            { ...okRows[1], rep: 2 },
           ],
         }),
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
       // Omitting incomplete_runs entirely fails closed
+      const withoutIncomplete = { ...baseMeta, results: okRows };
+      delete withoutIncomplete.incomplete_runs;
+      writeFileSync(dropReceiptFile, JSON.stringify(withoutIncomplete), 'utf8');
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // Missing both independent judge and human calibration fails closed
+      const withoutGrading = { ...baseMeta, results: okRows };
+      delete withoutGrading.judge_provider;
+      delete withoutGrading.judge_family;
+      writeFileSync(dropReceiptFile, JSON.stringify(withoutGrading), 'utf8');
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // Same-family judge fails closed
       writeFileSync(
         dropReceiptFile,
-        JSON.stringify({
-          status: 'COMPLETED',
-          commit_sha: headSha,
-          release_card: 'v1.0.0',
-          test_counts: { passed: 36, failed: 0 },
-          total_benchmark_tasks: 2,
-          repetitions: 1,
-          results: [
-            { task_id: 't-1', rep: 1, target_skill: 'verified-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
-            { task_id: 't-2', rep: 1, target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
-          ],
-        }),
+        JSON.stringify({ ...baseMeta, judge_provider: 'claude-opus', judge_family: 'anthropic', results: okRows }),
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // Documented human calibration satisfies independent grading gate
+      writeFileSync(
+        dropReceiptFile,
+        JSON.stringify({
+          ...withoutGrading,
+          human_calibration: { reviewer: 'frank', calibrated_at: '2026-12-05T00:00:00Z' },
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.has('verified-skill'), true);
     } finally {
       rmSync(isolatedDropRoot, { recursive: true, force: true });
     }
