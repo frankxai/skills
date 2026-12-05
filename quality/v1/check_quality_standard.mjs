@@ -55,24 +55,30 @@ function hasCleanTestCounts(counts) {
   );
 }
 
-function loadExpectedTaskIds(benchDir) {
+function loadExpectedTasks(benchDir) {
   const tasksFile = path.join(benchDir, 'tasks.v1.jsonl');
   if (!existsSync(tasksFile)) return null;
-  const ids = new Set();
-  for (const line of readFileSync(tasksFile, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const row = JSON.parse(trimmed);
-    if (row?.id) ids.add(String(row.id));
+  const tasks = new Map();
+  try {
+    for (const line of readFileSync(tasksFile, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const row = JSON.parse(trimmed);
+      if (typeof row?.id === 'string' && row.id.trim() && typeof row?.target_skill === 'string' && row.target_skill.trim()) {
+        tasks.set(row.id.trim(), row.target_skill.trim());
+      }
+    }
+  } catch {
+    return null;
   }
-  return ids.size > 0 ? ids : null;
+  return tasks.size > 0 ? tasks : null;
 }
 
 export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
   const expectedSha = currentSha ?? readHeadSha(repoRoot);
   const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
-  const expectedTaskIds = loadExpectedTaskIds(benchDir);
+  const expectedTasks = loadExpectedTasks(benchDir);
   const benchmarkedSkills = new Set();
   let hasRepoBenchmarkReceipt = false;
   if (!existsSync(benchDir)) {
@@ -85,7 +91,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
         hasRepoBenchmarkReceipt = true;
       }
-      if (!shaPinnedCheck) {
+      if (!shaPinnedCheck || !expectedTasks) {
         continue;
       }
       const isComplete = doc?.status === 'COMPLETED';
@@ -94,18 +100,20 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         /^[0-9a-f]{40}$/i.test(doc.commit_sha) &&
         doc.commit_sha.toLowerCase() === expectedSha.toLowerCase();
       const results = Array.isArray(doc?.results) ? doc.results : [];
-      const allHaveTaskId = results.every((r) => typeof r?.task_id === 'string' && r.task_id.trim().length > 0);
+      const rowsMatchManifest = results.every((r) => {
+        const id = typeof r?.task_id === 'string' ? r.task_id.trim() : '';
+        const skill = typeof r?.target_skill === 'string' ? r.target_skill.trim() : '';
+        return Boolean(id) && expectedTasks.get(id) === skill;
+      });
       const seenTaskIds = new Set(results.map((r) => (typeof r?.task_id === 'string' ? r.task_id.trim() : '')).filter(Boolean));
-      const hasTotalCount = Number.isInteger(doc?.total_benchmark_tasks) && doc.total_benchmark_tasks > 0;
-      const coversTaskIds = expectedTaskIds
-        ? doc.total_benchmark_tasks >= expectedTaskIds.size && [...expectedTaskIds].every((id) => seenTaskIds.has(id))
-        : seenTaskIds.size >= (doc?.total_benchmark_tasks ?? Infinity);
+      const hasTotalCount = Number.isInteger(doc?.total_benchmark_tasks) && doc.total_benchmark_tasks >= expectedTasks.size;
+      const coversAllExpectedIds = [...expectedTasks.keys()].every((id) => seenTaskIds.has(id));
       const coversSuite =
         hasTotalCount &&
-        allHaveTaskId &&
+        rowsMatchManifest &&
         results.length >= doc.total_benchmark_tasks &&
-        seenTaskIds.size >= doc.total_benchmark_tasks &&
-        coversTaskIds;
+        seenTaskIds.size >= expectedTasks.size &&
+        coversAllExpectedIds;
       if (
         !isComplete ||
         !hasPinnedSha ||

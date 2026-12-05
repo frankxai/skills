@@ -453,6 +453,21 @@ export async function runJudgedComparison({
     throw new Error(`Invalid reps "${reps}". Expected 1..10.`);
   }
 
+  async function safeInvoke(provider, prompt) {
+    const started = Date.now();
+    try {
+      const res = await provider.invoke(prompt);
+      if (!res || typeof res !== 'object') {
+        return { ok: false, error: 'provider returned non-object response', text: '', latency_ms: Date.now() - started };
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: err?.message ?? String(err), text: '', latency_ms: Date.now() - started };
+    }
+  }
+
+  const hasTextResponse = (call) => Boolean(call?.ok) && typeof call.text === 'string' && call.text.trim().length > 0;
+
   const baseResults = [];
   const skillResults = [];
   const completedBase = [];
@@ -462,17 +477,19 @@ export async function runJudgedComparison({
     const skillText = findSkillText(repoRoot, task.target_skill);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
     for (let rep = 1; rep <= reps; rep += 1) {
-      const baseCall = await execProvider.invoke(task.prompt);
-      const skillCall = await execProvider.invoke(skillPrompt);
-      const baseDet = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`error: ${baseCall.error}`] };
-      const skillDet = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`error: ${skillCall.error}`] };
+      const baseCall = await safeInvoke(execProvider, task.prompt);
+      const skillCall = await safeInvoke(execProvider, skillPrompt);
+      const baseHasText = hasTextResponse(baseCall);
+      const skillHasText = hasTextResponse(skillCall);
+      const baseDet = baseHasText ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`error: ${baseCall.error ?? 'empty execution response'}`] };
+      const skillDet = skillHasText ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`error: ${skillCall.error ?? 'empty execution response'}`] };
 
       let jParsed = null;
       let hasValidJudge = false;
-      if (baseCall.ok && skillCall.ok) {
+      if (baseHasText && skillHasText) {
         const judgePrompt = `Grade two candidate answers against this rubric strictly as JSON {"baseline_pass": boolean, "skill_pass": boolean}.\nRubric: ${task.rubric}\n\n[Candidate A]\n${baseCall.text}\n\n[Candidate B]\n${skillCall.text}`;
-        const jCall = await judgeProvider.invoke(judgePrompt);
-        if (jCall.ok) {
+        const jCall = await safeInvoke(judgeProvider, judgePrompt);
+        if (jCall.ok && typeof jCall.text === 'string') {
           try {
             const m = /\{[\s\S]*\}/.exec(jCall.text);
             if (m) jParsed = JSON.parse(m[0]);
@@ -487,7 +504,7 @@ export async function runJudgedComparison({
           typeof jParsed.skill_pass === 'boolean';
       }
 
-      const pairComplete = Boolean(baseCall.ok) && Boolean(skillCall.ok) && hasValidJudge;
+      const pairComplete = baseHasText && skillHasText && hasValidJudge;
       if (!pairComplete) incompleteRuns += 1;
       const baseJudge = hasValidJudge ? jParsed.baseline_pass : null;
       const skillJudge = hasValidJudge ? jParsed.skill_pass : null;

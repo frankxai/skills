@@ -182,9 +182,27 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       ],
     });
 
+    // Rejects receipt if a task ID credits the wrong target_skill
+    writeBenchReceipt('misattributed-receipt.json', {
+      status: 'COMPLETED',
+      commit_sha: headSha,
+      release_card: 'v1.0.0',
+      test_counts: { passed: 36, failed: 0 },
+      total_benchmark_tasks: 2,
+      results: [
+        { task_id: 't-1', target_skill: 'spoofed-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+      ],
+    });
+
     const pinnedCtx = collectBenchmarkedSkills(tmpRoot, headSha);
     assert.equal(pinnedCtx.benchmarkedSkills.has('verified-skill'), true);
     assert.equal(pinnedCtx.benchmarkedSkills.has('failing-skill'), false);
+    assert.equal(pinnedCtx.benchmarkedSkills.has('spoofed-skill'), false);
+
+    // Fails closed if tasks.v1.jsonl manifest is missing
+    rmSync(path.join(benchDir, 'tasks.v1.jsonl'));
+    assert.equal(collectBenchmarkedSkills(tmpRoot, headSha).benchmarkedSkills.size, 0);
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -260,6 +278,30 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
   assert.equal(partialExec.baseline.n, 0);
   assert.equal(partialExec.skill_enabled.n, 0);
   assert.equal(partialExec.results.baseline[0].ok, false);
+
+  const throwingProvider = {
+    name: 'mock-throwing-judge',
+    family: 'openai',
+    async invoke() {
+      throw new Error('network reset');
+    },
+  };
+  const rejectedCall = await runJudgedComparison({ tasks: [task0], execProvider: execArms, judgeProvider: throwingProvider, reps: 1, repoRoot: root });
+  assert.equal(rejectedCall.status, 'INCOMPLETE');
+  assert.equal(rejectedCall.incomplete_runs, 1);
+  assert.equal(rejectedCall.delta_pp, null);
+
+  const emptyTextExec = {
+    name: 'mock-claude-empty-text',
+    family: 'anthropic',
+    async invoke() {
+      return { ok: true, text: '   ', latency_ms: 5 };
+    },
+  };
+  const emptyTextCall = await runJudgedComparison({ tasks: [task0], execProvider: emptyTextExec, judgeProvider: openaiJudge, reps: 1, repoRoot: root });
+  assert.equal(emptyTextCall.status, 'INCOMPLETE');
+  assert.equal(emptyTextCall.incomplete_runs, 1);
+  assert.equal(emptyTextCall.delta_pp, null);
 });
 
 test('runMultiHostProbes verifies Gemini CLI roundtrip and OpenCode/Hermes workspace layouts in sandbox', () => {
