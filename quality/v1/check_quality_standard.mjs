@@ -60,10 +60,14 @@ function loadExpectedTasks(benchDir) {
   if (!existsSync(tasksFile)) return null;
   const tasks = new Map();
   try {
-    for (const line of readFileSync(tasksFile, 'utf8').split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const row = JSON.parse(trimmed);
+    const raw = readFileSync(tasksFile, 'utf8');
+    if (raw.charCodeAt(0) === 0xfeff) return null;
+    const lines = raw.split(/\r?\n/);
+    if (lines.length > 0 && lines[lines.length - 1] === '') {
+      lines.pop();
+    }
+    for (const line of lines) {
+      const row = JSON.parse(line);
       if (
         typeof row?.id !== 'string' ||
         !row.id ||
@@ -123,12 +127,18 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         results.length >= doc.total_benchmark_tasks &&
         seenTaskIds.size >= expectedTasks.size &&
         coversAllExpectedIds;
+      const failuresRetained = results.every(
+        (r) =>
+          (r.baseline?.passed === true || (Array.isArray(r.baseline?.failures) && r.baseline.failures.length > 0)) &&
+          (r.skill?.passed === true || (Array.isArray(r.skill?.failures) && r.skill.failures.length > 0)),
+      );
       if (
         !isComplete ||
         !hasPinnedSha ||
         !hasValidReleaseCard(doc?.release_card) ||
         !hasCleanTestCounts(doc?.test_counts) ||
-        !coversSuite
+        !coversSuite ||
+        !failuresRetained
       ) {
         continue;
       }
@@ -141,9 +151,8 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       }
       for (const [skillSlug, rows] of rowsBySkill) {
         const allOk = rows.every((r) => r.baseline?.ok === true && r.skill?.ok === true);
-        const failuresRetained = rows.every((r) => r.skill?.passed === true || Array.isArray(r.skill?.failures));
         const allSkillRowsPassed = rows.every((r) => r.skill?.passed === true);
-        if (allOk && failuresRetained && allSkillRowsPassed) {
+        if (allOk && allSkillRowsPassed) {
           benchmarkedSkills.add(skillSlug);
         }
       }
