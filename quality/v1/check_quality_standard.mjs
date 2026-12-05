@@ -128,12 +128,28 @@ function getExpectedSkillDigest(repoRoot, expectedSha, slug) {
   return null;
 }
 
-function loadExpectedTasks(benchDir) {
-  const tasksFile = path.join(benchDir, 'tasks.v1.jsonl');
-  if (!existsSync(tasksFile)) return null;
+function loadExpectedTasks(repoRoot, expectedSha) {
+  const relTasksPath = 'quality/v1/benchmark/tasks.v1.jsonl';
+  let raw = null;
+  if (existsSync(path.join(repoRoot, '.git'))) {
+    if (!expectedSha || !/^[0-9a-f]{40}$/i.test(expectedSha)) return null;
+    try {
+      raw = execFileSync('git', ['show', `${expectedSha}:${relTasksPath}`], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: 4 * 1024 * 1024,
+      });
+    } catch {
+      return null;
+    }
+  } else {
+    const tasksFile = path.join(repoRoot, relTasksPath);
+    if (!existsSync(tasksFile)) return null;
+    raw = readFileSync(tasksFile, 'utf8');
+  }
+
   const tasks = new Map();
   try {
-    const raw = readFileSync(tasksFile, 'utf8');
     if (raw.charCodeAt(0) === 0xfeff) return null;
     const lines = raw.split(/\r?\n/);
     if (lines.length > 0 && lines[lines.length - 1] === '') {
@@ -164,7 +180,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
   const expectedSha = currentSha ?? readHeadSha(repoRoot);
   const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
-  const loadedTasks = loadExpectedTasks(benchDir);
+  const loadedTasks = loadExpectedTasks(repoRoot, expectedSha);
   const expectedTasks = loadedTasks?.tasks ?? null;
   const expectedTasksDigest = loadedTasks?.digest ?? null;
   const benchmarkedSkills = new Set();

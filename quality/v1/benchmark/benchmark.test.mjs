@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -540,6 +541,81 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
     assert.equal(ctx.benchmarkedSkills.has(task0.target_skill), true);
   } finally {
     rmSync(gateTmp, { recursive: true, force: true });
+  }
+
+  // Real git repo provenance test: committed inputs pass, dirty working-tree modifications fail closed
+  const gitTmp = mkdtempSync(path.join(os.tmpdir(), 'judged-git-'));
+  try {
+    const benchDir = path.join(gitTmp, 'quality', 'v1', 'benchmark');
+    const skillDir = path.join(gitTmp, 'skills', 'mcp', task0.target_skill);
+    mkdirSync(benchDir, { recursive: true });
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(path.join(benchDir, 'tasks.v1.jsonl'), `${JSON.stringify(task0)}\n`, 'utf8');
+    copyFileSync(path.join(root, 'skills', 'mcp', task0.target_skill, 'SKILL.md'), path.join(skillDir, 'SKILL.md'));
+    const gitRun = (...args) => execFileSync('git', args, { cwd: gitTmp, encoding: 'utf8' }).trim();
+    gitRun('init');
+    gitRun('config', 'user.email', 'test@example.com');
+    gitRun('config', 'user.name', 'Test User');
+    gitRun('add', '.');
+    gitRun('commit', '-m', 'init');
+    const committedHead = gitRun('rev-parse', 'HEAD');
+
+    const cleanGitRun = await runJudgedComparison({
+      execProvider: execArms,
+      judgeProvider: openaiJudge,
+      reps: 1,
+      repoRoot: gitTmp,
+      releaseCard: 'v1.0.0',
+      testCounts: { passed: 10, failed: 0 },
+    });
+    assert.equal(cleanGitRun.status, 'COMPLETED');
+    assert.equal(cleanGitRun.commit_sha, committedHead);
+    assert.equal(cleanGitRun.dirty_worktree, false);
+    assert.equal(typeof cleanGitRun.tasks_digest, 'string');
+    writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(cleanGitRun), 'utf8');
+    assert.equal(collectBenchmarkedSkills(gitTmp, committedHead).benchmarkedSkills.has(task0.target_skill), true);
+
+    // Mismatched explicit commitSha fails closed
+    await assert.rejects(
+      () => runJudgedComparison({ execProvider: execArms, judgeProvider: openaiJudge, reps: 1, repoRoot: gitTmp, commitSha: '4'.repeat(40) }),
+      /does not match repo HEAD/,
+    );
+
+    // Working-tree modification to SKILL.md marks run INCOMPLETE/dirty AND keeps reading committed text, while forged dirty digest fails gate
+    writeFileSync(path.join(skillDir, 'SKILL.md'), '# Uncommitted Local Edit\n', 'utf8');
+    const dirtySkillRun = await runJudgedComparison({
+      execProvider: execArms,
+      judgeProvider: openaiJudge,
+      reps: 1,
+      repoRoot: gitTmp,
+      commitSha: committedHead,
+      releaseCard: 'v1.0.0',
+      testCounts: { passed: 10, failed: 0 },
+    });
+    assert.equal(dirtySkillRun.dirty_worktree, true);
+    assert.equal(dirtySkillRun.status, 'INCOMPLETE');
+    assert.equal(dirtySkillRun.skill_digests[task0.target_skill], cleanGitRun.skill_digests[task0.target_skill]);
+    const forgedReceipt = { ...dirtySkillRun, status: 'COMPLETED', dirty_worktree: false, skill_digests: { [task0.target_skill]: 'f'.repeat(64) } };
+    writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(forgedReceipt), 'utf8');
+    assert.equal(collectBenchmarkedSkills(gitTmp, committedHead).benchmarkedSkills.size, 0);
+
+    // Reset SKILL.md and modify working-tree tasks.v1.jsonl: gate still pins to committed git manifest
+    gitRun('checkout', '--', 'skills');
+    const altTask = { ...task0, id: 'modified-working-tree-id' };
+    writeFileSync(path.join(benchDir, 'tasks.v1.jsonl'), `${JSON.stringify(altTask)}\n`, 'utf8');
+    const dirtyTaskRun = await runJudgedComparison({
+      execProvider: execArms,
+      judgeProvider: openaiJudge,
+      reps: 1,
+      repoRoot: gitTmp,
+      releaseCard: 'v1.0.0',
+      testCounts: { passed: 10, failed: 0 },
+    });
+    assert.equal(dirtyTaskRun.dirty_worktree, true);
+    assert.equal(dirtyTaskRun.status, 'INCOMPLETE');
+    assert.equal(dirtyTaskRun.tasks_digest, cleanGitRun.tasks_digest);
+  } finally {
+    rmSync(gitTmp, { recursive: true, force: true });
   }
 
   const throwingProvider = {

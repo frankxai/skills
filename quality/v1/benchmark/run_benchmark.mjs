@@ -186,20 +186,57 @@ function findSkillLocation(repoRoot, slug) {
   throw new Error(`Skill SKILL.md not found for slug: ${slug}`);
 }
 
-function findSkillText(repoRoot, slug, commitSha = null) {
+function findCommittedSkillText(repoRoot, slug, commitSha) {
   const { absPath, relGitPath } = findSkillLocation(repoRoot, slug);
-  if (commitSha && /^[0-9a-f]{40}$/i.test(commitSha) && existsSync(path.join(repoRoot, '.git'))) {
-    try {
-      return execFileSync('git', ['show', `${commitSha}:${relGitPath}`], {
-        cwd: repoRoot,
-        encoding: 'utf8',
-        maxBuffer: 4 * 1024 * 1024,
-      });
-    } catch {
-      // Fallback only if synthetic/uncommitted commitSha is passed in unit tests
+  if (existsSync(path.join(repoRoot, '.git'))) {
+    if (!commitSha || !/^[0-9a-f]{40}$/i.test(commitSha)) {
+      throw new Error(`Committed skill read requires 40-hex commit SHA for git repo, got "${commitSha}"`);
     }
+    return execFileSync('git', ['show', `${commitSha}:${relGitPath}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+    });
   }
   return readFileSync(absPath, 'utf8');
+}
+
+function readCommittedTasksManifest(repoRoot, commitSha) {
+  const relTasksPath = 'quality/v1/benchmark/tasks.v1.jsonl';
+  if (existsSync(path.join(repoRoot, '.git'))) {
+    if (!commitSha || !/^[0-9a-f]{40}$/i.test(commitSha)) {
+      throw new Error(`Committed tasks manifest read requires 40-hex commit SHA, got "${commitSha}"`);
+    }
+    return execFileSync('git', ['show', `${commitSha}:${relTasksPath}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+    });
+  }
+  const absTasksPath = path.join(repoRoot, relTasksPath);
+  if (!existsSync(absTasksPath)) {
+    throw new Error(`Tasks manifest not found at ${absTasksPath}`);
+  }
+  return readFileSync(absTasksPath, 'utf8');
+}
+
+function parseStrictTasksJsonl(raw) {
+  if (typeof raw !== 'string' || !raw || raw.charCodeAt(0) === 0xfeff) {
+    throw new Error('Tasks manifest is empty or starts with BOM');
+  }
+  const lines = raw.split(/\r?\n/);
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines.map((line) => JSON.parse(line));
+}
+
+function tasksMatchManifest(suppliedTasks, manifestTasks) {
+  if (!Array.isArray(suppliedTasks) || suppliedTasks.length !== manifestTasks.length) return false;
+  for (let i = 0; i < manifestTasks.length; i++) {
+    if (JSON.stringify(suppliedTasks[i]) !== JSON.stringify(manifestTasks[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function hasDirtyBenchmarkInputs(repoRoot) {
@@ -322,7 +359,7 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
   let detectedModel = null;
 
   for (const task of selected) {
-    const skillText = findSkillText(root, task.target_skill);
+    const skillText = findCommittedSkillText(root, task.target_skill, commitSha);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
 
     for (let rep = 1; rep <= reps; rep += 1) {
@@ -497,18 +534,22 @@ export async function runJudgedComparison({
     throw new Error(`Invalid reps "${reps}". Expected 1..10.`);
   }
 
-  let resolvedSha = commitSha;
-  if (!resolvedSha) {
-    try {
-      resolvedSha = execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
-    } catch {
-      resolvedSha = 'untracked';
-    }
+  const hasGit = existsSync(path.join(repoRoot, '.git'));
+  let headSha = 'untracked';
+  if (hasGit) {
+    headSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
+  }
+  const resolvedSha = commitSha ?? headSha;
+  if (hasGit && resolvedSha.toLowerCase() !== headSha.toLowerCase()) {
+    throw new Error(`Supplied commitSha (${resolvedSha}) does not match repo HEAD (${headSha})`);
   }
 
-  const dirtyWorktree = commitSha ? false : hasDirtyBenchmarkInputs(repoRoot);
-  const tasksFile = path.join(repoRoot, 'quality', 'v1', 'benchmark', 'tasks.v1.jsonl');
-  const tasksDigest = existsSync(tasksFile) ? sha256Text(readFileSync(tasksFile, 'utf8')) : null;
+  const dirtyWorktree = hasDirtyBenchmarkInputs(repoRoot);
+  const committedTasksRaw = readCommittedTasksManifest(repoRoot, resolvedSha);
+  const manifestTasks = parseStrictTasksJsonl(committedTasksRaw);
+  const activeTasks = tasks ?? manifestTasks;
+  const manifestPinned = tasksMatchManifest(activeTasks, manifestTasks);
+  const tasksDigest = manifestPinned ? sha256Text(committedTasksRaw) : null;
   const skillDigests = {};
 
   async function safeInvoke(provider, prompt) {
@@ -532,8 +573,8 @@ export async function runJudgedComparison({
   const completedBase = [];
   const completedSkill = [];
   let incompleteRuns = 0;
-  for (const task of tasks) {
-    const skillText = findSkillText(repoRoot, task.target_skill, commitSha ? null : resolvedSha);
+  for (const task of activeTasks) {
+    const skillText = findCommittedSkillText(repoRoot, task.target_skill, resolvedSha);
     skillDigests[task.target_skill] = sha256Text(skillText);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
     for (let rep = 1; rep <= reps; rep += 1) {
@@ -595,7 +636,7 @@ export async function runJudgedComparison({
     generated_at: new Date().toISOString(),
     status,
     incomplete_runs: incompleteRuns,
-    total_benchmark_tasks: totalBenchmarkTasks ?? tasks.length,
+    total_benchmark_tasks: totalBenchmarkTasks ?? activeTasks.length,
     release_card: releaseCard,
     test_counts: testCounts,
     exec_provider: execProvider.name,
