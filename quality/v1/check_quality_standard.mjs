@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { inspectAblationReceipt } from '../../scripts/skill-scorecard.mjs';
@@ -98,6 +99,35 @@ function hasIndependentJudgeMetadata(doc) {
   return true;
 }
 
+function sha256Text(text) {
+  return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+}
+
+function getExpectedSkillDigest(repoRoot, expectedSha, slug) {
+  const skillsDir = path.join(repoRoot, 'skills');
+  if (!existsSync(skillsDir)) return null;
+  for (const cat of readdirSync(skillsDir, { withFileTypes: true })) {
+    if (!cat.isDirectory()) continue;
+    const candidate = path.join(skillsDir, cat.name, slug, 'SKILL.md');
+    if (existsSync(candidate)) {
+      if (existsSync(path.join(repoRoot, '.git')) && /^[0-9a-f]{40}$/i.test(expectedSha)) {
+        try {
+          const committed = execFileSync(
+            'git',
+            ['show', `${expectedSha}:skills/${cat.name}/${slug}/SKILL.md`],
+            { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+          );
+          return sha256Text(committed);
+        } catch {
+          return null;
+        }
+      }
+      return sha256Text(readFileSync(candidate, 'utf8'));
+    }
+  }
+  return null;
+}
+
 function loadExpectedTasks(benchDir) {
   const tasksFile = path.join(benchDir, 'tasks.v1.jsonl');
   if (!existsSync(tasksFile)) return null;
@@ -124,17 +154,19 @@ function loadExpectedTasks(benchDir) {
       }
       tasks.set(row.id, row.target_skill);
     }
+    return tasks.size > 0 ? { tasks, digest: sha256Text(raw) } : null;
   } catch {
     return null;
   }
-  return tasks.size > 0 ? tasks : null;
 }
 
 export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
   const expectedSha = currentSha ?? readHeadSha(repoRoot);
   const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
-  const expectedTasks = loadExpectedTasks(benchDir);
+  const loadedTasks = loadExpectedTasks(benchDir);
+  const expectedTasks = loadedTasks?.tasks ?? null;
+  const expectedTasksDigest = loadedTasks?.digest ?? null;
   const benchmarkedSkills = new Set();
   let hasRepoBenchmarkReceipt = false;
   if (!existsSync(benchDir)) {
@@ -147,10 +179,15 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
         hasRepoBenchmarkReceipt = true;
       }
-      if (!shaPinnedCheck || !expectedTasks) {
+      if (!shaPinnedCheck || !expectedTasks || !expectedTasksDigest) {
         continue;
       }
       const isComplete = doc?.status === 'COMPLETED';
+      const hasCleanProvenance =
+        doc?.dirty_worktree === false &&
+        typeof doc?.tasks_digest === 'string' &&
+        doc.tasks_digest === expectedTasksDigest &&
+        Boolean(doc?.skill_digests && typeof doc.skill_digests === 'object' && !Array.isArray(doc.skill_digests));
       const hasPinnedSha =
         typeof doc?.commit_sha === 'string' &&
         /^[0-9a-f]{40}$/i.test(doc.commit_sha) &&
@@ -184,6 +221,14 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       }
       const noIncompleteFlag = doc?.incomplete_runs === 0;
       const expectedRowCount = hasValidReps ? expectedTasks.size * reps : -1;
+      const uniqueTestedSkills = new Set(expectedTasks.values());
+      const allSkillDigestsMatch =
+        hasCleanProvenance &&
+        [...uniqueTestedSkills].every((slug) => {
+          const recorded = doc.skill_digests[slug];
+          const expected = getExpectedSkillDigest(repoRoot, expectedSha, slug);
+          return typeof recorded === 'string' && typeof expected === 'string' && recorded === expected;
+        });
       const coversSuite =
         noIncompleteFlag &&
         hasValidReps &&
@@ -203,6 +248,8 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       if (
         !isComplete ||
         !hasPinnedSha ||
+        !hasCleanProvenance ||
+        !allSkillDigestsMatch ||
         !hasValidReleaseCard(doc?.release_card) ||
         !hasCleanTestCounts(doc?.test_counts) ||
         !coversSuite ||

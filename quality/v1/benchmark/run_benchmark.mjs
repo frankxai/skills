@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { execSync, spawnSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -163,7 +164,11 @@ export function runDeterministicMode(tasksPath = DEFAULT_TASKS_PATH, fixturesPat
   };
 }
 
-function findSkillText(repoRoot, slug) {
+function sha256Text(text) {
+  return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+}
+
+function findSkillLocation(repoRoot, slug) {
   if (!/^[a-z0-9-]+$/.test(String(slug ?? ''))) {
     throw new Error(`Invalid skill slug: ${slug}`);
   }
@@ -171,9 +176,44 @@ function findSkillText(repoRoot, slug) {
   for (const cat of readdirSync(skillsDir, { withFileTypes: true })) {
     if (!cat.isDirectory()) continue;
     const candidate = path.join(skillsDir, cat.name, slug, 'SKILL.md');
-    if (existsSync(candidate)) return readFileSync(candidate, 'utf8');
+    if (existsSync(candidate)) {
+      return {
+        absPath: candidate,
+        relGitPath: `skills/${cat.name}/${slug}/SKILL.md`,
+      };
+    }
   }
   throw new Error(`Skill SKILL.md not found for slug: ${slug}`);
+}
+
+function findSkillText(repoRoot, slug, commitSha = null) {
+  const { absPath, relGitPath } = findSkillLocation(repoRoot, slug);
+  if (commitSha && /^[0-9a-f]{40}$/i.test(commitSha) && existsSync(path.join(repoRoot, '.git'))) {
+    try {
+      return execFileSync('git', ['show', `${commitSha}:${relGitPath}`], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: 4 * 1024 * 1024,
+      });
+    } catch {
+      // Fallback only if synthetic/uncommitted commitSha is passed in unit tests
+    }
+  }
+  return readFileSync(absPath, 'utf8');
+}
+
+function hasDirtyBenchmarkInputs(repoRoot) {
+  if (!existsSync(path.join(repoRoot, '.git'))) return false;
+  try {
+    const out = execFileSync(
+      'git',
+      ['status', '--porcelain', '--', 'skills', 'quality/v1/benchmark/tasks.v1.jsonl'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    return out.trim().length > 0;
+  } catch {
+    return true;
+  }
 }
 
 function invokeClaudeCli(prompt, timeoutMs = 90000) {
@@ -466,6 +506,11 @@ export async function runJudgedComparison({
     }
   }
 
+  const dirtyWorktree = commitSha ? false : hasDirtyBenchmarkInputs(repoRoot);
+  const tasksFile = path.join(repoRoot, 'quality', 'v1', 'benchmark', 'tasks.v1.jsonl');
+  const tasksDigest = existsSync(tasksFile) ? sha256Text(readFileSync(tasksFile, 'utf8')) : null;
+  const skillDigests = {};
+
   async function safeInvoke(provider, prompt) {
     const started = Date.now();
     try {
@@ -488,7 +533,8 @@ export async function runJudgedComparison({
   const completedSkill = [];
   let incompleteRuns = 0;
   for (const task of tasks) {
-    const skillText = findSkillText(repoRoot, task.target_skill);
+    const skillText = findSkillText(repoRoot, task.target_skill, commitSha ? null : resolvedSha);
+    skillDigests[task.target_skill] = sha256Text(skillText);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
     for (let rep = 1; rep <= reps; rep += 1) {
       const baseCall = await safeInvoke(execProvider, task.prompt);
@@ -537,12 +583,15 @@ export async function runJudgedComparison({
   }
   const baseSummary = summarizeArm(completedBase);
   const skillSummary = summarizeArm(completedSkill);
-  const status = incompleteRuns === 0 && completedBase.length > 0 ? 'COMPLETED' : 'INCOMPLETE';
+  const status = !dirtyWorktree && incompleteRuns === 0 && completedBase.length > 0 ? 'COMPLETED' : 'INCOMPLETE';
   return {
     schema_version: '1.1.0',
     mode: 'judged-comparison',
     repo: 'frankxai/skills',
     commit_sha: resolvedSha,
+    dirty_worktree: dirtyWorktree,
+    tasks_digest: tasksDigest,
+    skill_digests: skillDigests,
     generated_at: new Date().toISOString(),
     status,
     incomplete_runs: incompleteRuns,

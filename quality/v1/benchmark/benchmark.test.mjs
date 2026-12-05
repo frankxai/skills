@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -119,19 +120,30 @@ test('check_quality_standard audits all repo skills honestly via shared validato
   assert.equal(bySlug.get('agent-stop-conditions')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
 });
 
-test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, release card, clean test counts, full task IDs, and passing skill rows', () => {
+test('collectBenchmarkedSkills requires pinned HEAD SHA, clean provenance digests, COMPLETED status, release card, clean test counts, full task IDs, and passing skill rows', () => {
   const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-gate-'));
   try {
     const benchDir = path.join(tmpRoot, 'quality', 'v1', 'benchmark');
     mkdirSync(benchDir, { recursive: true });
+    mkdirSync(path.join(tmpRoot, 'skills', 'tools', 'verified-skill'), { recursive: true });
+    mkdirSync(path.join(tmpRoot, 'skills', 'tools', 'failing-skill'), { recursive: true });
+    mkdirSync(path.join(tmpRoot, 'skills', 'tools', 'stale-skill'), { recursive: true });
+    const verifiedMd = '# Verified\n';
+    const failingMd = '# Failing\n';
+    writeFileSync(path.join(tmpRoot, 'skills', 'tools', 'verified-skill', 'SKILL.md'), verifiedMd, 'utf8');
+    writeFileSync(path.join(tmpRoot, 'skills', 'tools', 'failing-skill', 'SKILL.md'), failingMd, 'utf8');
+    writeFileSync(path.join(tmpRoot, 'skills', 'tools', 'stale-skill', 'SKILL.md'), '# Stale\n', 'utf8');
     const headSha = '1'.repeat(40);
     const otherSha = '2'.repeat(40);
 
-    writeFileSync(
-      path.join(benchDir, 'tasks.v1.jsonl'),
-      `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
-      'utf8',
-    );
+    const tasksRaw = `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`;
+    writeFileSync(path.join(benchDir, 'tasks.v1.jsonl'), tasksRaw, 'utf8');
+    const sha256 = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+    const tasksDigest = sha256(tasksRaw);
+    const skillDigests = {
+      'verified-skill': sha256(verifiedMd),
+      'failing-skill': sha256(failingMd),
+    };
 
     const writeBenchReceipt = (name, doc) =>
       writeFileSync(path.join(benchDir, name), JSON.stringify(doc, null, 2), 'utf8');
@@ -139,6 +151,9 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
     writeBenchReceipt('stale-receipt.json', {
       status: 'COMPLETED',
       commit_sha: otherSha,
+      dirty_worktree: false,
+      tasks_digest: tasksDigest,
+      skill_digests: skillDigests,
       release_card: 'v1.0.0',
       test_counts: { passed: 10, failed: 0 },
       total_benchmark_tasks: 2,
@@ -161,6 +176,9 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
     writeBenchReceipt('missing-id-receipt.json', {
       status: 'COMPLETED',
       commit_sha: headSha,
+      dirty_worktree: false,
+      tasks_digest: tasksDigest,
+      skill_digests: skillDigests,
       release_card: 'v1.0.0',
       test_counts: { passed: 36, failed: 0 },
       total_benchmark_tasks: 2,
@@ -175,6 +193,9 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
     writeBenchReceipt('full-receipt.json', {
       status: 'COMPLETED',
       commit_sha: headSha,
+      dirty_worktree: false,
+      tasks_digest: tasksDigest,
+      skill_digests: skillDigests,
       release_card: 'v1.0.0',
       test_counts: { passed: 36, failed: 0 },
       total_benchmark_tasks: 2,
@@ -202,18 +223,25 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       ],
     });
 
-    // Ensure dropped-failures / malformed-arm / incomplete-row / missing-repetition / omitted-incomplete_runs / ungraded receipts do not credit any skill
+    // Ensure dropped-failures / malformed-arm / incomplete-row / missing-repetition / omitted-incomplete_runs / ungraded / dirty-worktree receipts do not credit any skill
     const isolatedDropRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-drop-'));
     try {
       mkdirSync(path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark'), { recursive: true });
+      mkdirSync(path.join(isolatedDropRoot, 'skills', 'tools', 'verified-skill'), { recursive: true });
+      mkdirSync(path.join(isolatedDropRoot, 'skills', 'tools', 'failing-skill'), { recursive: true });
+      writeFileSync(path.join(isolatedDropRoot, 'skills', 'tools', 'verified-skill', 'SKILL.md'), verifiedMd, 'utf8');
+      writeFileSync(path.join(isolatedDropRoot, 'skills', 'tools', 'failing-skill', 'SKILL.md'), failingMd, 'utf8');
       writeFileSync(
         path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'tasks.v1.jsonl'),
-        `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
+        tasksRaw,
         'utf8',
       );
       const baseMeta = {
         status: 'COMPLETED',
         commit_sha: headSha,
+        dirty_worktree: false,
+        tasks_digest: tasksDigest,
+        skill_digests: skillDigests,
         release_card: 'v1.0.0',
         test_counts: { passed: 36, failed: 0 },
         total_benchmark_tasks: 2,
@@ -322,16 +350,30 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
-      // passed: true with non-empty failures array fails closed
+      // passed: true with non-empty, omitted, or non-array failures fails closed
+      for (const badFailures of [['unexpected error'], undefined, 'unexpected']) {
+        const badSkillArm = { ok: true, passed: true, deterministic_passed: true, judge_passed: true };
+        if (badFailures !== undefined) badSkillArm.failures = badFailures;
+        writeFileSync(
+          dropReceiptFile,
+          JSON.stringify({
+            ...baseMeta,
+            results: [{ ...okRows[0], skill: badSkillArm }, okRows[1]],
+          }),
+          'utf8',
+        );
+        assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      }
+      // dirty_worktree: true or mismatched skill_digests fails closed
       writeFileSync(
         dropReceiptFile,
-        JSON.stringify({
-          ...baseMeta,
-          results: [
-            { ...okRows[0], skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: true, failures: ['unexpected error'] } },
-            okRows[1],
-          ],
-        }),
+        JSON.stringify({ ...baseMeta, dirty_worktree: true, results: okRows }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      writeFileSync(
+        dropReceiptFile,
+        JSON.stringify({ ...baseMeta, skill_digests: { ...skillDigests, 'verified-skill': '0'.repeat(64) }, results: okRows }),
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
@@ -470,25 +512,29 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
 
   // Also verify completed output shape can feed directly into collectBenchmarkedSkills when release metadata is supplied
   const headSha = '3'.repeat(40);
-  const fullRun = await runJudgedComparison({
-    tasks: [task0],
-    execProvider: execArms,
-    judgeProvider: openaiJudge,
-    reps: 1,
-    repoRoot: root,
-    commitSha: headSha,
-    releaseCard: 'v1.0.0',
-    testCounts: { passed: 10, failed: 0 },
-  });
-  assert.equal(fullRun.status, 'COMPLETED');
-  assert.equal(fullRun.commit_sha, headSha);
-  assert.equal(fullRun.results[0].task_id, task0.id);
-  assert.equal(fullRun.results[0].target_skill, task0.target_skill);
   const gateTmp = mkdtempSync(path.join(os.tmpdir(), 'judged-gate-'));
   try {
     const benchDir = path.join(gateTmp, 'quality', 'v1', 'benchmark');
+    const skillDir = path.join(gateTmp, 'skills', 'mcp', task0.target_skill);
     mkdirSync(benchDir, { recursive: true });
+    mkdirSync(skillDir, { recursive: true });
     writeFileSync(path.join(benchDir, 'tasks.v1.jsonl'), `${JSON.stringify(task0)}\n`, 'utf8');
+    copyFileSync(path.join(root, 'skills', 'mcp', task0.target_skill, 'SKILL.md'), path.join(skillDir, 'SKILL.md'));
+    const fullRun = await runJudgedComparison({
+      tasks: [task0],
+      execProvider: execArms,
+      judgeProvider: openaiJudge,
+      reps: 1,
+      repoRoot: gateTmp,
+      commitSha: headSha,
+      releaseCard: 'v1.0.0',
+      testCounts: { passed: 10, failed: 0 },
+    });
+    assert.equal(fullRun.status, 'COMPLETED');
+    assert.equal(fullRun.dirty_worktree, false);
+    assert.equal(fullRun.commit_sha, headSha);
+    assert.equal(fullRun.results[0].task_id, task0.id);
+    assert.equal(fullRun.results[0].target_skill, task0.target_skill);
     writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(fullRun), 'utf8');
     const ctx = collectBenchmarkedSkills(gateTmp, headSha);
     assert.equal(ctx.benchmarkedSkills.has(task0.target_skill), true);
