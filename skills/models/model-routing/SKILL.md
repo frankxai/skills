@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Intelligent model selection - routes tasks to Haiku (fast/cheap), Sonnet (balanced), or Opus (complex/strategic) based on task complexity analysis
+description: "Route agent tasks across low-cost, balanced, and frontier model tiers with escalation fallbacks. Not for runtime budget caps (use agent-stop-conditions) or prompt rewriting."
 metadata:
   version: "1.0.0"
 ---
@@ -152,3 +152,19 @@ haiku (attempt) → fail → sonnet (retry) → fail → opus (final)
 ---
 
 *Model Routing v1.0 - Implementing claude-flow's intelligent routing pattern*
+
+## Inputs & Outputs
+
+- **Inputs:** Task breakdown (file ops, code review, architecture synthesis), latency constraints, and cost ceiling.
+- **Outputs:** Tiered model routing table (`low-cost`/`balanced`/`frontier`), escalation chain, and estimated cost comparison.
+
+## When NOT to use
+
+- Do not use for enforcing runtime spend limits or retry loop caps (`agent-stop-conditions`).
+- Do not treat static pricing examples as live vendor quotes without checking current provider pricing.
+
+## Permission, Evidence & Failure Handling
+
+- **Permission & cost boundaries:** Require deterministic scripts for linting/schema checks first; forbid defaulting every subtask to a frontier model without justification.
+- **Evidence requirements:** State concrete task attributes justifying each tier and verify routing changes against a sample workload.
+- **Failure handling:** On low-tier failure, escalate step-wise (`low -> balanced -> frontier`) and stop on missing credentials or budget ceiling rather than retrying blindly.

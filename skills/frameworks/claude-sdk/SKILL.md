@@ -1,6 +1,6 @@
 ---
 name: claude-sdk
-description: Build autonomous AI agents using Claude Agent SDK with computer use, tool calling, MCP integration, and production best practices for Anthropic models
+description: "Build autonomous AI agents using Claude Agent SDK with tool calling, MCP integration, and production guardrails. Not for LangGraph state machines or OpenAI AgentKit."
 metadata:
   version: "1.0.0"
 ---
@@ -390,270 +390,37 @@ def log_agent_action(action: dict):
     })
 ```
 
-## Performance Optimization
+## Extended Patterns & Reference Appendix
 
-### Parallel Tool Calls
-Claude can use multiple tools simultaneously when appropriate:
-
-```python
-# Claude automatically parallelizes when possible
-response = client.messages.create(
-    model="claude-sonnet-4-5",
-    tools=[weather_api, stock_api, news_api],
-    messages=[{
-        "role": "user",
-        "content": "Give me weather, stock prices, and news for San Francisco"
-    }]
-)
-# Claude calls all 3 APIs in parallel
-```
-
-### Caching Strategies
-```python
-# Cache system prompts and large contexts
-response = client.messages.create(
-    model="claude-sonnet-4-5",
-    system=[{
-        "type": "text",
-        "text": large_system_prompt,
-        "cache_control": {"type": "ephemeral"}
-    }],
-    messages=messages
-)
-# System prompt cached for ~5 minutes
-```
-
-## Testing Agents
-
-### Unit Testing Tools
-```python
-def test_customer_lookup_tool():
-    """Test individual tool behavior"""
-    result = get_customer_orders("CUST123")
-    assert result["customer_id"] == "CUST123"
-    assert isinstance(result["orders"], list)
-```
-
-### Integration Testing
-```python
-def test_agent_workflow():
-    """Test agent using multiple tools"""
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=[tool1, tool2, tool3],
-        messages=[{
-            "role": "user",
-            "content": "Process order #12345"
-        }]
-    )
-
-    # Verify expected tool usage
-    tool_calls = extract_tool_calls(response)
-    assert "verify_order" in tool_calls
-    assert "process_payment" in tool_calls
-```
-
-### Evaluation Framework
-```python
-# Use Claude's built-in evaluation
-from anthropic import Anthropic
-
-eval_client = Anthropic()
-
-eval_results = eval_client.evaluate(
-    agent=my_agent,
-    test_cases=[
-        {"input": "...", "expected_output": "..."},
-        # More test cases
-    ],
-    metrics=["accuracy", "latency", "tool_efficiency"]
-)
-```
-
-## Common Patterns
-
-### Pattern: Multi-Step Research
-```python
-async def research_agent(query: str):
-    """Agent researches topic using multiple sources"""
-    response = await client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=[web_search, web_fetch, summarize],
-        messages=[{
-            "role": "user",
-            "content": f"Research '{query}' and provide comprehensive summary"
-        }]
-    )
-    # Claude: searches → fetches articles → summarizes → synthesizes
-    return response.content
-```
-
-### Pattern: Code Generation & Testing
-```python
-def code_agent(requirements: str):
-    """Agent writes and tests code"""
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=[write_file, bash, read_file],
-        messages=[{
-            "role": "user",
-            "content": f"Write and test code for: {requirements}"
-        }]
-    )
-    # Claude: writes code → saves file → runs tests → fixes errors → retries
-    return response.content
-```
-
-### Pattern: Data Pipeline
-```python
-def data_pipeline_agent(source: str, destination: str):
-    """Agent ETL pipeline"""
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=[read_file, bash, postgres_insert],
-        messages=[{
-            "role": "user",
-            "content": f"Extract data from {source}, transform it, and load to {destination}"
-        }]
-    )
-    # Claude orchestrates full ETL
-    return response.content
-```
-
-## Model Selection
-
-### Claude Sonnet 4.5 (claude-sonnet-4-5)
-**Best For:**
-- Complex reasoning and analysis
-- Multi-step autonomous tasks
-- Code generation and debugging
-- Research and synthesis
-- High-stakes decisions
-
-**Characteristics:**
-- Highest capability
-- Best for computer use
-- More expensive
-- Slower than Haiku
-
-### Claude Haiku 4 (claude-haiku-4)
-**Best For:**
-- Simple, well-defined tasks
-- Format conversions
-- Quick classifications
-- High-throughput scenarios
-- Cost-sensitive applications
-
-**Characteristics:**
-- Fast responses
-- Lower cost
-- Good for structured tasks
-- Limited complex reasoning
-
-## Integration Examples
-
-### With FastAPI
-```python
-from fastapi import FastAPI
-from anthropic import Anthropic
-
-app = FastAPI()
-client = Anthropic()
-
-@app.post("/agent/task")
-async def run_agent_task(task: dict):
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=load_tools_for_task(task),
-        messages=[{
-            "role": "user",
-            "content": task["description"]
-        }]
-    )
-    return {"result": response.content}
-```
-
-### With LangChain (via LangChain-Anthropic)
-```python
-from langchain_anthropic import ChatAnthropic
-from langchain.agents import initialize_agent
-
-llm = ChatAnthropic(model="claude-sonnet-4-5")
-agent = initialize_agent(
-    tools=[tool1, tool2],
-    llm=llm,
-    agent_type="structured-chat-zero-shot-react-description"
-)
-result = agent.run("Complete this task")
-```
-
-## Monitoring & Observability
-
-### Key Metrics
-- **Tool Call Success Rate** - % of tool invocations that succeed
-- **Task Completion Rate** - % of user requests fully resolved
-- **Average Iterations** - How many tool calls per task
-- **Latency** - Time to complete requests
-- **Token Usage** - Input + output tokens per request
-- **Error Rate** - % of requests with errors
-
-### Logging Best Practices
-```python
-import logging
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("claude-agent")
-
-def run_agent_with_logging(task):
-    logger.info(f"Starting task: {task}")
-
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        tools=tools,
-        messages=[{"role": "user", "content": task}]
-    )
-
-    logger.info(f"Tools used: {extract_tools(response)}")
-    logger.info(f"Token usage: {response.usage}")
-
-    return response
-```
+For parallel tool-call examples, prompt caching, FastAPI integration, and logging snippets, read [references/deep-patterns.md](references/deep-patterns.md).
 
 ## Decision Framework
 
 **Use Claude SDK when:**
 - Building on Anthropic models (Claude family)
 - Need computer use capabilities (file, bash, iteration)
-- Want production-ready agent framework
-- Require MCP integration for data sources
-- Building autonomous task completion agents
+- Want production-ready agent framework with MCP integration
 
 **Consider alternatives when:**
-- Committed to OpenAI ecosystem (use AgentKit)
-- Need visual agent builder (use AgentKit)
-- Require complex state machines (use LangGraph)
-- Want full OSS control (use AutoGen/LangGraph)
+- Committed to OpenAI ecosystem (use `openai-agentkit`)
+- Require complex graph state machines (use `langgraph-patterns`)
+
+## Inputs & Outputs
+
+- **Inputs:** Agent goal, allowed tool/MCP definitions, permission rules, and model tier (`sonnet`/`haiku`).
+- **Outputs:** Bounded Claude Agent SDK loop with tool schemas, audit logging, and stop conditions.
+
+## When NOT to use
+
+- Do not run unbounded autonomous loops without `max_turns` and `max_budget_usd` (`agent-stop-conditions`).
+
+## Permission, Evidence & Failure Handling
+
+- **Permission boundaries:** Enforce path allowlists/denylists, sanitize shell arguments, and require human confirmation for destructive or billing actions.
+- **Evidence requirements:** Verify tool schemas and agent workflows with unit + integration tests and track token/latency metrics per run.
+- **Failure handling:** Stop cleanly on `error_max_turns` or `error_max_budget_usd`, log the partial trace, and escalate instead of silently retrying.
 
 ## Resources
 
-**Official Documentation:**
 - Agent SDK Docs: https://docs.claude.com/en/api/agent-sdk
-- Computer Use Guide: https://docs.anthropic.com/en/docs/agents/computer-use
 - MCP Integration: https://modelcontextprotocol.io
-
-**GitHub:**
-- Python SDK: https://github.com/anthropics/claude-agent-sdk-python
-- TypeScript SDK: https://github.com/anthropics/claude-agent-sdk-typescript
-
-## Final Principles
-
-1. **Computer Use is Game-Changing** - Leverage file/bash capabilities fully
-2. **Tools are First-Class** - Design tools as carefully as prompts
-3. **MCP for Data** - Use MCP servers for enterprise data connectivity
-4. **Stream for UX** - Real-time feedback builds user trust
-5. **Security Always** - Validate inputs, restrict permissions, audit actions
-6. **Right Model for Task** - Haiku for simple, Sonnet for complex
-
----
-
-*This skill ensures you build powerful, autonomous agents using Claude's cutting-edge capabilities in 2025.*

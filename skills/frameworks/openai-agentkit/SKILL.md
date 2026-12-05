@@ -1,6 +1,6 @@
 ---
 name: openai-agentkit
-description: Build production-ready multi-agent systems using OpenAI AgentKit and Agents SDK with best practices for agent orchestration, handoffs, and routines
+description: "Design multi-agent workflows, handoffs, and evaluation suites using OpenAI AgentKit and Agents SDK. Not for LangGraph state machines or Claude Code permission policies."
 metadata:
   version: "1.0.0"
 ---
@@ -442,3 +442,18 @@ AgentKit agents can consume MCP servers as tools, standardizing data source conn
 ---
 
 *This skill ensures you build robust, scalable, production-ready multi-agent systems using OpenAI's latest platform capabilities in 2025.*
+
+## Inputs & Outputs
+
+- **Inputs:** Specialized agent roles, tool schemas, handoff graph, and evaluation test dataset.
+- **Outputs:** Agents SDK configuration with explicit handoff targets, trace-grading evals, and bounded tool definitions.
+
+## When NOT to use
+
+- Do not use legacy experimental Swarm code in production; use Agents SDK or LangGraph when cross-vendor model portability is required.
+
+## Permission, Evidence & Failure Handling
+
+- **Permission boundaries:** Scope Connector Registry access to least privilege and require explicit human confirmation before destructive or money-moving tool calls.
+- **Evidence requirements:** Run trace grading against held-out eval cases and log tool invocation outcomes rather than trusting single happy-path runs.
+- **Failure handling:** Bound handoff depth (`max_turns`), fall back cleanly when an external connector fails, and never invent unverified API metrics.

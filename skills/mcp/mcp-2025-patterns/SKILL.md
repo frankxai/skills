@@ -1,6 +1,6 @@
 ---
 name: mcp-2025-patterns
-description: Current best practices for Model Context Protocol server design, implementation, and integration. Updated patterns for 2025 MCP ecosystem including multi-server orchestration, security, and performance.
+description: "Apply current MCP multi-server patterns for discovery, caching, batching, and graceful degradation. Not for OAuth security probing (use mcp-least-privilege)."
 metadata:
   version: "1.0.0"
 ---
@@ -339,202 +339,21 @@ server.addTool("health_check", async () => {
 
 ---
 
-## Performance Patterns
+## Performance, Error Handling & Testing Appendix
 
-### Pattern 1: Connection Pooling
-```typescript
-// Reuse connections across requests
-const pool = new ConnectionPool({
-  max: 10,
-  idleTimeout: 30000
-});
+For connection pooling, LRU caching, batch concurrency, structured `MCPError`, and Vitest integration patterns, see [references/deep-patterns.md](references/deep-patterns.md).
 
-server.addTool("db_query", async (params) => {
-  const conn = await pool.acquire();
-  try {
-    return await conn.query(params.sql);
-  } finally {
-    pool.release(conn);
-  }
-});
-```
+## Inputs & Outputs
 
-### Pattern 2: Caching
-```typescript
-import { LRUCache } from "lru-cache";
+- **Inputs:** Multi-server `.mcp.json` topology, server tool/resource definitions, and reliability requirements.
+- **Outputs:** Scoped multi-server configuration, caching/batching design, and structured error/testing plan.
 
-const cache = new LRUCache({
-  max: 1000,
-  ttl: 1000 * 60 * 5 // 5 minutes
-});
+## When NOT to use
 
-server.addTool("get_user", async (params) => {
-  const cacheKey = `user:${params.id}`;
+- Do not use for OAuth/Protected Resource Metadata verification (`mcp-least-privilege`) or core protocol spec architecture (`mcp-architecture`).
 
-  // Check cache first
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
+## Permission, Evidence & Failure Handling
 
-  // Fetch and cache
-  const user = await fetchUser(params.id);
-  cache.set(cacheKey, user);
-  return user;
-});
-```
-
-### Pattern 3: Batch Operations
-```typescript
-// Support batch operations to reduce round trips
-server.addTool("batch_create_issues", async (params) => {
-  const { issues } = params;
-
-  // Process in parallel with concurrency limit
-  const results = await pMap(
-    issues,
-    issue => createIssue(issue),
-    { concurrency: 5 }
-  );
-
-  return {
-    created: results.filter(r => r.success).length,
-    failed: results.filter(r => !r.success).length,
-    results
-  };
-});
-```
-
----
-
-## Error Handling
-
-### Structured Error Responses
-```typescript
-class MCPError extends Error {
-  constructor(code, message, details = {}) {
-    super(message);
-    this.code = code;
-    this.details = details;
-  }
-
-  toResponse() {
-    return {
-      success: false,
-      error: {
-        code: this.code,
-        message: this.message,
-        details: this.details,
-        recoverable: this.isRecoverable(),
-        suggested_action: this.getSuggestedAction()
-      }
-    };
-  }
-}
-
-// Usage
-throw new MCPError(
-  "RATE_LIMITED",
-  "GitHub API rate limit exceeded",
-  {
-    limit: 5000,
-    remaining: 0,
-    reset_at: "2025-12-19T12:00:00Z"
-  }
-);
-```
-
-### Graceful Degradation
-```typescript
-server.addTool("enriched_search", async (params) => {
-  const results = await primarySearch(params);
-
-  // Try to enrich, but don't fail if enrichment fails
-  try {
-    return await enrichResults(results);
-  } catch (enrichError) {
-    console.warn("Enrichment failed, returning basic results", enrichError);
-    return {
-      ...results,
-      enrichment_status: "failed",
-      enrichment_error: enrichError.message
-    };
-  }
-});
-```
-
----
-
-## Testing Patterns
-
-### Unit Testing Tools
-```typescript
-import { describe, it, expect, vi } from "vitest";
-
-describe("create_issue tool", () => {
-  it("creates issue with valid params", async () => {
-    const mockGithub = vi.fn().mockResolvedValue({
-      number: 123,
-      html_url: "https://github.com/..."
-    });
-
-    const result = await createIssueTool({
-      owner: "test",
-      repo: "test-repo",
-      title: "Test issue"
-    }, { github: mockGithub });
-
-    expect(result.success).toBe(true);
-    expect(result.issue.number).toBe(123);
-  });
-
-  it("validates required params", async () => {
-    await expect(createIssueTool({ owner: "test" }))
-      .rejects.toThrow("Missing required: repo, title");
-  });
-});
-```
-
-### Integration Testing
-```typescript
-describe("MCP Server Integration", () => {
-  let server;
-  let client;
-
-  beforeAll(async () => {
-    server = await startMCPServer();
-    client = await connectMCPClient(server.url);
-  });
-
-  it("lists available tools", async () => {
-    const tools = await client.listTools();
-    expect(tools).toContain("create_issue");
-    expect(tools).toContain("list_repositories");
-  });
-
-  it("executes tool and returns result", async () => {
-    const result = await client.callTool("health_check", {});
-    expect(result.status).toBe("healthy");
-  });
-});
-```
-
----
-
-## A working multi-server estate
-
-### Example server lineup
-- **github-mcp**: Repository management, issues, PRs
-- **linear-mcp**: Project management, issues, cycles
-- **notion-mcp**: Documentation, databases, pages
-- **image-gen-mcp**: Image generation
-- **n8n-mcp**: Workflow automation
-- **playwright-mcp**: Browser automation
-
-### Operating practices
-1. **Server per domain**: Keep MCPs focused (GitHub for code, Linear for tasks)
-2. **Consistent naming**: `mcp__<server>__<action>` format
-3. **Graceful fallbacks**: If MCP unavailable, suggest alternative
-4. **Context awareness**: Use right MCP for right task automatically
-
----
-
-*MCP servers extend Claude's capabilities with real-world integrations. Design them with clear responsibility, robust error handling, and security in mind.*
+- **Permission boundaries:** Store tokens in environment variables only (`NOTION_TOKEN`, etc.), never commit credentials, and scope each server to one domain (`mcp__<server>__<action>`).
+- **Evidence requirements:** Verify health endpoints, parameter validation tests, and mocked/integration tool tests before shipping.
+- **Failure handling:** Return recoverable structured `MCPError` responses with rate-limit metadata and degrade gracefully when optional enrichment fails.

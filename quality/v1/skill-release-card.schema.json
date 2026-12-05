@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Starlight Skill Release Card v1.1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "repo",
+    "commit_sha",
+    "generated_at",
+    "skills"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1.0" },
+    "repo": { "type": "string" },
+    "commit_sha": { "type": "string" },
+    "generated_at": { "type": "string" },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "path", "verified_count", "partial_count", "missing_count", "criteria"],
+        "properties": {
+          "slug": { "type": "string" },
+          "path": { "type": "string" },
+          "verified_count": { "type": "integer", "minimum": 0 },
+          "partial_count": { "type": "integer", "minimum": 0 },
+          "missing_count": { "type": "integer", "minimum": 0 },
+          "criteria": { "type": "object" }
+        }
+      }
+    }
+  }
+}

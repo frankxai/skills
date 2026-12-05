@@ -1,6 +1,6 @@
 ---
 name: tool-allowlist
-description: Use when deciding which tools an AI agent may call, writing or reviewing a Claude Code permissions block (allow, ask, deny in settings.json), scoping Bash, file read, file edit, web fetch or MCP tool access for one task, or after an agent ran a command it should not have. Triggers on "tool allowlist", "least privilege for my agent", "lock down Claude Code permissions", "what should go in permissions.allow", "default deny tools", "review my settings.json permissions". Ships a linter that fails blocklist keys, wildcard and credential-leaking policies, and a converter to Claude Code permissions. Do not use for choosing or scoping MCP server credentials (use mcp-least-privilege), for OS-level sandbox configuration, or for general prompt-injection defence.
+description: "Write and lint default-deny agent tool allowlists and convert them to Claude Code permissions. Not for scoping MCP server OAuth credentials (use mcp-least-privilege) or OS sandboxes."
 ---
 
 # Tool allowlist
@@ -11,6 +11,16 @@ unprotected credentials, and a converter that writes Claude Code's `permissions`
 `defaultMode: "dontAsk"` for unattended runs.
 
 No account or API key needed. Node 18 or later; both scripts have zero dependencies.
+
+## Inputs
+
+- **Required:** Task scope (read/edit paths, allowed shell subcommands, fetch domains, MCP tools) or an existing `policy.json` / `.claude/settings.json` permissions block.
+- **Optional:** Execution mode (`dontAsk` for unattended runs vs manual `ask` confirmation for destructive actions).
+
+## Outputs
+
+- Validated harness-neutral `policy.json` (`default: "deny"` with a `why` justification per rule) passing `scripts/lint-policy.mjs` with exit `0`.
+- Generated Claude Code `permissions` JSON (`allow`, `ask`, `deny`, `defaultMode`) via `scripts/to-claude-settings.mjs`, plus documented sandbox/hook gaps.
 
 ## Principles
 

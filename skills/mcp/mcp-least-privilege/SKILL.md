@@ -1,6 +1,6 @@
 ---
 name: mcp-least-privilege
-description: Use when building, auditing, or reviewing the authorization of an MCP server - "is my MCP server's OAuth set up right", "probe my remote MCP endpoint", "what scopes should my MCP server advertise", "protected resource metadata", "WWW-Authenticate for MCP", "can my MCP server pass the user's token to an upstream API", "should I cache MCP auth checks", or scoping an MCP server's tools and credentials before production. Do NOT use for deciding which tools an agent may call (use tool-allowlist), for building an OAuth authorization server, or for general MCP server design with no security question (use mcp-architecture).
+description: "Audit and scope MCP server OAuth, Protected Resource Metadata, scopes, and tool boundaries before production. Not for agent tool allowlists (use tool-allowlist) or general MCP server design (use mcp-architecture)."
 argument-hint: "[url of the MCP endpoint to probe]"
 metadata:
   version: "2.0.0"
@@ -11,6 +11,16 @@ metadata:
 An MCP server is a privilege boundary: each tool gets only the access its function needs, each token is checked as issued for this server, and nothing is connected "because we might need it". This skill is the server owner's side; which tools an agent may call at all is `tool-allowlist`.
 
 Quoted text is the MCP authorization spec, revision 2026-07-28, keywords as written. Unquoted guidance is engineering practice.
+
+## Inputs
+
+- **Required:** Target MCP server source code (tool handlers, auth middleware, outbound API calls) or an HTTP(S) MCP endpoint URL to probe.
+- **Optional:** Protected Resource Metadata document (`/.well-known/oauth-protected-resource`) and scope matrix per tool.
+
+## Outputs
+
+- Machine- or human-readable probe report from `scripts/probe-mcp-auth.mjs` (exit `0` pass, `1` check failed, `2` connection/argument error).
+- Code-level remediation for shell/tool boundaries (`execFile` argument arrays with `--` separator), per-tool scope enforcement, and stop-condition verdicts.
 
 ## Probe a server first
 

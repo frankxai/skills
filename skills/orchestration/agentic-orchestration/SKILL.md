@@ -1,6 +1,6 @@
 ---
 name: agentic-orchestration
-description: Patterns for multi-agent coordination, task decomposition, handoffs, and workflow orchestration. Best practices for building and managing agent systems.
+description: "Design multi-agent coordination, task decomposition, explicit handoffs, and recovery patterns. Not for runtime budget caps (use agent-stop-conditions) or design grilling (use agent-design-review)."
 metadata:
   version: "1.0.0"
 ---
@@ -305,233 +305,21 @@ Example: Debugging a complex system issue
 
 ---
 
-## Error Handling & Recovery
+## Recovery, Observability & Case Study Appendix
 
-### Pattern 1: Retry with Backoff
-```typescript
-async function executeWithRetry(agent, task, maxRetries = 3) {
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      return await agent.execute(task);
-    } catch (error) {
-      if (attempt === maxRetries) throw error;
+For retry/backoff code, checkpoint/resume interfaces, structured logging, decision audit trails, and the weighted-synthesis case study, read [references/deep-patterns.md](references/deep-patterns.md).
 
-      const delay = Math.pow(2, attempt) * 1000; // Exponential backoff
-      console.log(`Attempt ${attempt} failed, retrying in ${delay}ms`);
-      await sleep(delay);
-    }
-  }
-}
-```
+## Inputs & Outputs
 
-### Pattern 2: Fallback Agents
-```typescript
-const agentFallbacks = {
-  "SpecialistCodeReviewer": ["GeneralCodeReviewer", "SeniorDeveloper"],
-  "SecurityAnalyst": ["GeneralAnalyst", "SeniorDeveloper"],
-  "PerformanceExpert": ["GeneralAnalyst", "SeniorDeveloper"]
-};
+- **Inputs:** Multi-step goal, available specialist agents, shared state/memory boundary, and failure tolerance.
+- **Outputs:** Orchestration topology (hierarchy, pipeline, or parallel fan-out), explicit handoff contract, and anti-pattern checklist.
 
-async function executeWithFallback(primaryAgent, task) {
-  try {
-    return await primaryAgent.execute(task);
-  } catch (error) {
-    const fallbacks = agentFallbacks[primaryAgent.name] || [];
+## When NOT to use
 
-    for (const fallbackName of fallbacks) {
-      try {
-        console.log(`Primary failed, trying ${fallbackName}`);
-        return await getAgent(fallbackName).execute(task);
-      } catch (fallbackError) {
-        continue;
-      }
-    }
+- Do not use a multi-agent swarm when a single deterministic script or one-agent loop solves the task cleanly (`agent-design-review`).
 
-    throw new Error(`All agents failed for task: ${task.id}`);
-  }
-}
-```
+## Permission, Evidence & Failure Handling
 
-### Pattern 3: Checkpoint & Resume
-```typescript
-interface Checkpoint {
-  task_id: string;
-  completed_steps: string[];
-  current_step: string;
-  state: any;
-  timestamp: Date;
-}
-
-async function executeWithCheckpoints(task, steps) {
-  const checkpoint = await loadCheckpoint(task.id);
-  const startIndex = checkpoint
-    ? steps.indexOf(checkpoint.current_step)
-    : 0;
-
-  for (let i = startIndex; i < steps.length; i++) {
-    const step = steps[i];
-
-    try {
-      await executeStep(step, task);
-      await saveCheckpoint({
-        task_id: task.id,
-        completed_steps: steps.slice(0, i + 1),
-        current_step: steps[i + 1] || "complete",
-        state: task.state,
-        timestamp: new Date()
-      });
-    } catch (error) {
-      // Checkpoint is saved, can resume from here
-      throw error;
-    }
-  }
-}
-```
-
----
-
-## Observability Patterns
-
-### Pattern 1: Structured Logging
-```typescript
-function agentLog(agent, event, details) {
-  console.log(JSON.stringify({
-    timestamp: new Date().toISOString(),
-    agent: agent.name,
-    task_id: agent.currentTask?.id,
-    event: event,
-    details: details,
-    duration_ms: details.duration,
-    tokens_used: details.tokens
-  }));
-}
-
-// Usage
-agentLog(agent, "TASK_START", { task: task.description });
-agentLog(agent, "TOOL_CALL", { tool: "read_file", path: "/src/index.ts" });
-agentLog(agent, "TASK_COMPLETE", { result: "success", duration: 5230 });
-```
-
-### Pattern 2: Progress Tracking
-```typescript
-interface TaskProgress {
-  task_id: string;
-  total_steps: number;
-  completed_steps: number;
-  current_step: string;
-  estimated_remaining: number; // seconds
-  agents_involved: string[];
-}
-
-// Expose progress for UI/monitoring
-function getProgress(task): TaskProgress {
-  return {
-    task_id: task.id,
-    total_steps: task.steps.length,
-    completed_steps: task.completedSteps.length,
-    current_step: task.currentStep?.description || "idle",
-    estimated_remaining: estimateRemaining(task),
-    agents_involved: task.agentHistory
-  };
-}
-```
-
-### Pattern 3: Decision Audit Trail
-```typescript
-interface Decision {
-  timestamp: Date;
-  agent: string;
-  decision: string;
-  options_considered: string[];
-  rationale: string;
-  confidence: number; // 0-1
-  reversible: boolean;
-}
-
-// Track all significant decisions
-const decisionLog: Decision[] = [];
-
-function recordDecision(agent, decision, options, rationale, confidence) {
-  decisionLog.push({
-    timestamp: new Date(),
-    agent: agent.name,
-    decision,
-    options_considered: options,
-    rationale,
-    confidence,
-    reversible: true
-  });
-}
-```
-
----
-
-## Case study: weighted synthesis in my own stack
-
-How I run this pattern in production — the [Starlight Intelligence System](https://github.com/frankxai/Starlight-Intelligence-System) and [Agentic Creator OS](https://github.com/frankxai/agentic-creator-os), both public.
-
-### Starlight Orchestrator Pattern
-```
-The orchestrator coordinates specialists through weighted synthesis:
-
-┌────────────────────────────────────────────────────┐
-│              STARLIGHT ORCHESTRATOR                 │
-│        (Meta-intelligence coordinator)              │
-├────────────────────────────────────────────────────┤
-│                                                     │
-│  Specialist Domains:                                │
-│  ├── Starlight Architect   (Systems design)        │
-│  ├── Creation Engine       (Content/product)       │
-│  ├── Visionary        (Future strategy)       │
-│  └── Sonic Engineer        (Music/audio)           │
-│                                                     │
-│  Synthesis Process:                                 │
-│  1. Each agent provides perspective                 │
-│  2. Orchestrator weights by domain relevance       │
-│  3. Conflicts are explicitly surfaced              │
-│  4. Final recommendation synthesizes all views     │
-│                                                     │
-└────────────────────────────────────────────────────┘
-```
-
-### Agent team patterns from the same stack
-
-**Book Writing Team:**
-- Master Story Architect → Design
-- Genre Writer → Draft
-- Editor → Review cycles
-- Sensitivity Reader → Final check
-- Continuity Guardian → Consistency
-
-**Arcanea Development Team:**
-- Architect → Design
-- Frontend Specialist → UI
-- Backend Specialist → API
-- AI Specialist → Luminor integration
-- DevOps → Deployment
-
----
-
-## Anti-Patterns to Avoid
-
-### ❌ God Agent
-One agent that does everything - no specialization, no delegation.
-
-### ❌ Agent Explosion
-Too many tiny agents with overlapping responsibilities.
-
-### ❌ Lost Context
-Handoffs that don't preserve essential information.
-
-### ❌ Infinite Loops
-Agents that keep handing work back and forth.
-
-### ❌ Silent Failures
-Agents that fail without proper error reporting.
-
-### ❌ Unobservable Execution
-Can't see what agents are doing or why.
-
----
-
-*Good orchestration is invisible - the system should feel like one coherent intelligence, not a committee of bickering agents.*
+- **Permission boundaries:** Assign one writer per working tree or external record, require an independent reviewer for consequential changes, and enforce human approval on spend/publish.
+- **Evidence requirements:** Require verifiable handoff artifacts and decision audit logs rather than unverified agent status claims.
+- **Failure handling:** Bound retries to idempotent operations, checkpoint completed steps for resume, and halt/escalate rather than looping endlessly.

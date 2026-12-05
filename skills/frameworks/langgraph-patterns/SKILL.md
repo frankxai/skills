@@ -1,6 +1,6 @@
 ---
 name: langgraph-patterns
-description: Build production-grade agentic workflows with LangGraph using graph-based orchestration, state machines, human-in-the-loop, and advanced control flow
+description: "Build stateful LangGraph workflows with checkpointing, streaming, and human-in-the-loop interrupts. Not for Anthropic-only loops (use claude-sdk) or OpenAI-managed assistants."
 metadata:
   version: "1.0.0"
 ---
@@ -296,3 +296,18 @@ agent = create_react_agent(llm, tools)
 ---
 
 *LangGraph is the production-grade choice for complex agentic workflows requiring maximum control.*
+
+## Inputs & Outputs
+
+- **Inputs:** Typed graph state schema, node functions, conditional edge routers, and checkpointer backend (`MemorySaver`, Postgres, SQLite).
+- **Outputs:** Deterministic `StateGraph` definition with bounded loop edges, interrupt breakpoints, and traceable state transitions.
+
+## When NOT to use
+
+- Do not use legacy `AgentExecutor` or add LangGraph overhead when a simple single-model SDK call (`claude-sdk`) suffices.
+
+## Permission, Evidence & Failure Handling
+
+- **Permission boundaries:** Gate external writes and irreversible actions behind `interrupt_before` human-in-the-loop checkpoints and scoped tool credentials.
+- **Evidence requirements:** Verify state transitions and checkpoint resume behavior with unit tests before deployment; enforce maximum recursion limits.
+- **Failure handling:** Persist checkpoints per thread ID and escalate/halt on repeated node errors rather than looping indefinitely.

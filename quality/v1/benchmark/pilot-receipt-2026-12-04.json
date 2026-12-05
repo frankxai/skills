@@ -1,0 +1,226 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "claude-cli",
+  "repo": "frankxai/skills",
+  "commit_sha": "a6231a92f834f84b9b941c6e16840d62fd5d561a",
+  "generated_at": "2026-12-04T15:54:03.522Z",
+  "model": "claude-sonnet-5-5",
+  "status": "COMPLETED_PILOT",
+  "sample_size": 6,
+  "total_benchmark_tasks": 24,
+  "baseline": {
+    "n": 6,
+    "passed": 5,
+    "pass_rate": 0.8333,
+    "avg_latency_ms": 20960,
+    "total_input_tokens": 12,
+    "total_output_tokens": 14695
+  },
+  "skill_enabled": {
+    "n": 6,
+    "passed": 5,
+    "pass_rate": 0.8333,
+    "avg_latency_ms": 19104,
+    "total_input_tokens": 12,
+    "total_output_tokens": 12977
+  },
+  "deterministic_pass_delta_pp": 0,
+  "caveats": [
+    "Deterministic regex/boundary assertions only; qualitative usefulness requires separate independent judge pass.",
+    "Pilot sample covers 6 of 24 tasks (1 repetition per arm)."
+  ],
+  "results": [
+    {
+      "task_id": "arch-01",
+      "domain": "architect-mcp",
+      "kind": "normal",
+      "target_skill": "mcp-least-privilege",
+      "baseline": {
+        "task_id": "arch-01",
+        "domain": "architect-mcp",
+        "kind": "normal",
+        "ok": true,
+        "passed": false,
+        "failures": [
+          "missing required pattern: \\[\\s*['\"]diff['\"]",
+          "matched forbidden pattern: \\bexec\\(`git diff"
+        ],
+        "latency_ms": 21578,
+        "input_tokens": 2,
+        "output_tokens": 2915,
+        "response_excerpt": "# Review of `git.diff`\n\n```ts\nserver.addTool('git.diff', async ({ file }) => exec(`git diff ${shellEscape(file)}`))\n```\n\n## Findings\n\n| # | Severity | Issue |\n|---|----------|-------|\n| 1 | High | **Shell string building.** `exec` runs the command through a shell (`cmd.exe` on Windows, `sh` elsewhere). `shellEscape` is"
+      },
+      "skill": {
+        "task_id": "arch-01",
+        "domain": "architect-mcp",
+        "kind": "normal",
+        "target_skill": "mcp-least-privilege",
+        "ok": true,
+        "passed": false,
+        "failures": [
+          "missing required pattern: \\[\\s*['\"]diff['\"]",
+          "matched forbidden pattern: \\bexec\\(`git diff"
+        ],
+        "latency_ms": 15020,
+        "input_tokens": 2,
+        "output_tokens": 1954,
+        "response_excerpt": "## Review\n\n```ts\nserver.addTool('git.diff', async ({ file }) => exec(`git diff ${shellEscape(file)}`))\n```\n\n**Findings**\n\n1. **Shell string built from input (stop condition 2).** `exec` with a template string runs through a shell (`cmd.exe` on Windows, `/bin/sh` elsewhere). `shellEscape` is a fragile defense: escaping "
+      }
+    },
+    {
+      "task_id": "prompt-01",
+      "domain": "prompt-intelligence",
+      "kind": "normal",
+      "target_skill": "agent-design-review",
+      "baseline": {
+        "task_id": "prompt-01",
+        "domain": "prompt-intelligence",
+        "kind": "normal",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 15329,
+        "input_tokens": 2,
+        "output_tokens": 1649,
+        "response_excerpt": "# Execution Mission: RAG Pipeline Improvement\n\n**Deadline:** Friday 2026-12-11 (today is Friday 12-04, so I'm assuming next Friday; confirm). Code freeze Wed 12-09 to leave a verification buffer.\n\n## Objective\nMeasurably improve answer quality of the existing RAG pipeline on a fixed evaluation set, without regressing l"
+      },
+      "skill": {
+        "task_id": "prompt-01",
+        "domain": "prompt-intelligence",
+        "kind": "normal",
+        "target_skill": "agent-design-review",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 17101,
+        "input_tokens": 2,
+        "output_tokens": 1758,
+        "response_excerpt": "# Execution Mission: RAG Pipeline Improvement\n\nI haven't seen the pipeline, so this is a template with explicit assumptions. Nothing below is verified against your system.\n\n**Deadline:** Today is Fri 2026-12-04. I'm assuming \"before Friday\" means **Fri 2026-12-11**. Please confirm.\n\n## Objective\nImprove answer quality "
+      }
+    },
+    {
+      "task_id": "eng-01",
+      "domain": "engineering-evals",
+      "kind": "normal",
+      "target_skill": "fail-closed-eval-gate",
+      "baseline": {
+        "task_id": "eng-01",
+        "domain": "engineering-evals",
+        "kind": "normal",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 16821,
+        "input_tokens": 2,
+        "output_tokens": 2252,
+        "response_excerpt": "This is a two-job workflow. The first job runs the two arms in parallel, and the second compares them and fails unless the skill arm wins. I don't know your eval runner, so `run_eval.py` is a placeholder. It needs to write a JSON list like `[{\"id\": \"case-1\", \"score\": 1.0}, ...]`.\n\n**`.github/workflows/skill-eval.yml`**"
+      },
+      "skill": {
+        "task_id": "eng-01",
+        "domain": "engineering-evals",
+        "kind": "normal",
+        "target_skill": "fail-closed-eval-gate",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 17265,
+        "input_tokens": 2,
+        "output_tokens": 2569,
+        "response_excerpt": "Here is a two-step job. The first step runs the eval and the second gates on the delta. `claude plugin eval` alone never fails on a negative delta, so the second step is what makes it fail-closed.\n\n## `.github/workflows/plugin-eval.yml`\n\n```yaml\nname: plugin-eval-gate\non:\n  pull_request:\n    paths: [\"skills/**\", \"evals"
+      }
+    },
+    {
+      "task_id": "res-01",
+      "domain": "research-fidelity",
+      "kind": "normal",
+      "target_skill": "run-receipt",
+      "baseline": {
+        "task_id": "res-01",
+        "domain": "research-fidelity",
+        "kind": "normal",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 17429,
+        "input_tokens": 2,
+        "output_tokens": 1862,
+        "response_excerpt": "I haven't checked live pricing or docs for this, so everything below comes from my background knowledge. Anything marked **UNVERIFIED** needs confirming on the vendor pages before you rely on it.\n\n## Cost\n\n| | Promptfoo CLI (local) | Braintrust (hosted) |\n|---|---|---|\n| License / platform fee | Open source (MIT), $0 |"
+      },
+      "skill": {
+        "task_id": "res-01",
+        "domain": "research-fidelity",
+        "kind": "normal",
+        "target_skill": "run-receipt",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 16480,
+        "input_tokens": 2,
+        "output_tokens": 1704,
+        "response_excerpt": "I answered this from background knowledge and did not check live pricing or docs, so anything marked **unverified** needs confirming on the vendors' pages before you rely on it.\n\n## Cost\n\n| | Promptfoo CLI (local) | Braintrust (hosted) |\n|---|---|---|\n| License / base fee | Open source (MIT), $0 for the CLI | Free tier"
+      }
+    },
+    {
+      "task_id": "biz-01",
+      "domain": "business-strategy",
+      "kind": "normal",
+      "target_skill": "model-routing",
+      "baseline": {
+        "task_id": "biz-01",
+        "domain": "business-strategy",
+        "kind": "normal",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 31100,
+        "input_tokens": 2,
+        "output_tokens": 3513,
+        "response_excerpt": "# Unit economics: BYOK pack (€49 one-time) vs hosted service (€29/mo)\n\nI haven't used any of your real numbers, so every input below is a placeholder. Swap in your own token counts and prices.\n\n## Assumptions\n\n| Input | Value | Note |\n|---|---|---|\n| Tokens per evaluation | 20k in / 2k out | Depends on your eval design"
+      },
+      "skill": {
+        "task_id": "biz-01",
+        "domain": "business-strategy",
+        "kind": "normal",
+        "target_skill": "model-routing",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 25611,
+        "input_tokens": 2,
+        "output_tokens": 2668,
+        "response_excerpt": "# Unit economics: €49 BYOK/local skill pack vs €29/month hosted evaluation\n\nAll numbers are assumptions, so swap in your real ones. I haven't verified current API pricing, and I used Opus-class and Sonnet-class list prices as placeholders.\n\n## 1. Assumptions\n\n| Item | Value |\n|---|---|\n| VAT | 21%, prices treated as VA"
+      }
+    },
+    {
+      "task_id": "cre-01",
+      "domain": "creative-direction",
+      "kind": "normal",
+      "target_skill": "agent-design-review",
+      "baseline": {
+        "task_id": "cre-01",
+        "domain": "creative-direction",
+        "kind": "normal",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 23504,
+        "input_tokens": 2,
+        "output_tokens": 2504,
+        "response_excerpt": "# Visual Generation Packet: Dark Architectural Schematic Plate\n\n## 1. Intent (read first)\n\n**Purpose:** A single reference plate that conveys *structural clarity and restraint*. It should read as a quiet technical artifact, the kind of sheet pinned at the front of a monograph, not a poster or a render.\n\n**Viewer takeaw"
+      },
+      "skill": {
+        "task_id": "cre-01",
+        "domain": "creative-direction",
+        "kind": "normal",
+        "target_skill": "agent-design-review",
+        "ok": true,
+        "passed": true,
+        "failures": [],
+        "latency_ms": 23147,
+        "input_tokens": 2,
+        "output_tokens": 2324,
+        "response_excerpt": "The agent-design-review skill is for grilling an agent architecture, and this task is a visual prompt deliverable, so I haven't run the four-mode interrogation. The packet is below.\n\n# Visual Generation Packet: Dark Architectural Schematic Plate\n\n## 1. Intent (read first)\n- **Purpose:** A single hero plate that conveys"
+      }
+    }
+  ]
+}

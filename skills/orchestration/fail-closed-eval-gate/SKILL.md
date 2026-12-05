@@ -1,6 +1,6 @@
 ---
 name: fail-closed-eval-gate
-description: "Use when a Claude Code plugin or skill change is about to merge or release and CI must block it unless the plugin measurably beats the no-plugin baseline. Fires on: 'gate this release on evals', 'fail CI if the plugin regresses', 'claude plugin eval passed but the delta is negative', 'can I trust this results.json', 'the eval run was partial, can we ship', 'set up claude plugin eval in GitHub Actions', 'my eval gate always passes'. Also use when reviewing an existing agent eval gate that cannot fail. Do not use for ordinary unit-test or lint CI, for skill-creator evals.json or promptfoo suites (claude plugin eval reads neither), or for grading one conversation by hand."
+description: "Gate plugin or skill releases in CI unless treatment measurably beats baseline with complete judge runs. Not for ordinary unit-test lint CI, promptfoo suites, or manual single-turn grading."
 metadata:
   version: "2.0.0"
 ---
@@ -10,6 +10,21 @@ metadata:
 Cost: every `claude plugin eval` run and every judge grader is a real model call billed to your plan
 or API key (`ANTHROPIC_API_KEY` in CI). Requires Claude Code v2.1.269 or later. The gate script
 itself is free, offline, zero-dependency Node 18+.
+
+## Inputs
+
+- **Required:** A `claude plugin eval --json results.json` output (`schemaVersion: 1`, two-arm `with` and `without` runs) or a plugin `evals/` directory to wire into CI.
+- **Optional:** Threshold flags (`--min-delta`, `--min-score`, `--min-positive-share`) and pinned `--model` / `--judge-model` identifiers.
+
+## Outputs
+
+- Fail-closed gate decision from `scripts/delta-gate.mjs` (exit `0` pass, `1` regression or missed threshold naming failing cases, `2` untrusted/partial input).
+- Concrete GitHub Actions step/workflow (`references/ci.md`) that fails the release check on partial runs, missing deltas, or skipped judge graders.
+
+## Permission boundaries
+
+- **Credential & spend cap:** Read `ANTHROPIC_API_KEY` from CI secrets only (never log or commit it), pass `--max-cost-usd` on every live eval invocation, and pass `--no-publish` so eval runs never publish artifacts externally.
+- **Human gate:** Never override a red gate (exit `1` or `2`) with an approving comment; relaxing thresholds or shipping without a passing gate requires explicit maintainer approval and a recorded rationale.
 
 ## The gap this closes
 
