@@ -1,4 +1,8 @@
-# AI Skills for AI Architects
+# Starlight Skills for AI Architects
+
+**Design agents that survive production.**
+
+Open, composable engineering skills for people responsible for reliable AI systems.
 
 [![skills.sh](https://skills.sh/b/frankxai/skills)](https://www.skills.sh/frankxai/skills)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -16,11 +20,11 @@ Claude Code plugin install, inside a session:
 /plugin install starlight-architect@frankx-architect-skills
 ```
 
-One command, ~30 seconds. Works with Claude Code, Cursor, Gemini CLI, Windsurf, and Codex — any harness that reads `SKILL.md`.
+Choose one installation route per host to avoid duplicate skills. See [platform instructions](docs/INSTALL_ALL_PLATFORMS.md) and [installation evidence](quality/v1/README.md); support varies by host and version.
 
 ## The four ways enterprise AI agent initiatives die
 
-I design AI systems for enterprises by day and run a multi-agent creator stack at night. Both worlds fail the same four ways:
+These skills address four recurring failure modes in production agent systems:
 
 **1. The demo that never ships.** One impressive agent, zero orchestration architecture. Nobody decided how work decomposes, who hands off to whom, or what happens when a step fails — so it never survives contact with production. → [`skills/orchestration/`](skills/orchestration)
 
@@ -45,6 +49,26 @@ npx skills add frankxai/skills
 Manual, air-gapped, or Windows without the CLI: clone this repo and copy any `skills/<category>/<name>/` folder into `~/.claude/skills/<name>/`.
 
 For Codex, use the same `npx skills add frankxai/skills` command and select Codex when prompted. Codex's `plugin` command uses a separate marketplace flow; this repository is a skills pack.
+
+## Start with a real task
+
+| Your problem | Skill | Expected deliverable |
+|---|---|---|
+| Can this agent design survive production? | [agent-design-review](skills/reviews/agent-design-review/SKILL.md) | Build / fix-first / rethink verdict |
+| Can an agent exceed its authority? | [tool-allowlist](skills/orchestration/tool-allowlist/SKILL.md) | Scoped tool policy |
+| Is the MCP integration safe? | [mcp-least-privilege](skills/mcp/mcp-least-privilege/SKILL.md) | Evidence-backed permission audit |
+| Can we prove the change works? | [fail-closed-eval-gate](skills/orchestration/fail-closed-eval-gate/SKILL.md) | Explicit release gate |
+| Is the skill worth its context cost? | [skill-ablation-audit](skills/orchestration/skill-ablation-audit/SKILL.md) | Security, budget and evaluation findings |
+
+Try asking your agent: "Use agent-design-review on this architecture. Read the existing spec first, identify unresolved decisions, and return a build verdict with evidence."
+
+See the [working MCP audit example](examples/architect-mcp-audit/README.md) and [architecture starter](examples/living-architecture-starter/README.md).
+
+## Evidence, not promises
+
+Our [December 4 benchmark pilot](quality/v1/benchmark/PILOT_RESULTS.md) measured 5/6 passing tasks in both the baseline and skill-enabled arms. No accuracy or efficiency improvement is claimed. The next evaluation must use repeated, controlled comparisons and independent grading.
+
+Read the [operating language](docs/OPERATING_LANGUAGE.md) for shared terminology and the [quality standard](quality/v1/STARLIGHT_QUALITY_STANDARD.md) for release evidence.
 
 ## Join the community
 
@@ -77,7 +101,10 @@ Two kinds of skills. **User-invoked** ones you run deliberately — a review, a 
 | [openai-agentkit](skills/frameworks/openai-agentkit/SKILL.md) | frameworks | model-invoked | multi-agent systems on the OpenAI Agents SDK / AgentKit |
 | [defuddle](skills/tools/defuddle/SKILL.md) | tools | model-invoked | reading a web page as clean markdown instead of raw HTML |
 
-More user-invoked reviews are coming — one a week. The model-invoked disciplines fire quietly; the reviews are the ones you'll reach for by name.
+| [skill-ablation-audit](skills/orchestration/skill-ablation-audit/SKILL.md) | orchestration | model-invoked | evaluating a skill against a baseline and checking its security and context cost |
+| [living-architecture-studio](skills/orchestration/living-architecture-studio/SKILL.md) | orchestration | model-invoked | generating deterministic architecture diagrams or sanitized static workflow previews |
+
+User-invoked reviews preserve human control; model-invoked disciplines apply when their trigger and boundaries match.
 
 ## How these are built
 
@@ -95,7 +122,7 @@ More user-invoked reviews are coming — one a week. The model-invoked disciplin
 
 ## Newsletter
 
-One skill promoted from my private `~/.claude` set every week, with a note on the problem it solves. [Subscribe →](https://www.frankx.ai/newsletter?utm_source=github&utm_medium=readme&utm_campaign=skills)
+Follow new skills, practical examples and evaluation findings. [Subscribe →](https://www.frankx.ai/newsletter?utm_source=github&utm_medium=readme&utm_campaign=skills)
 
 ## License
 
