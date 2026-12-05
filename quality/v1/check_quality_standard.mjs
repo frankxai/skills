@@ -103,25 +103,52 @@ function sha256Text(text) {
   return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
 }
 
+function hasDirtyRepoInputs(repoRoot) {
+  if (!existsSync(path.join(repoRoot, '.git'))) return false;
+  try {
+    const out = execFileSync(
+      'git',
+      ['status', '--porcelain', '--', 'skills', 'quality/v1/benchmark/tasks.v1.jsonl'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    return out.trim().length > 0;
+  } catch {
+    return true;
+  }
+}
+
 function getExpectedSkillDigest(repoRoot, expectedSha, slug) {
+  if (existsSync(path.join(repoRoot, '.git'))) {
+    if (!expectedSha || !/^[0-9a-f]{40}$/i.test(expectedSha)) return null;
+    try {
+      const files = execFileSync(
+        'git',
+        ['ls-tree', '-r', '--name-only', expectedSha, '--', 'skills'],
+        { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+      )
+        .split(/\r?\n/)
+        .filter(Boolean);
+      const matches = files.filter((p) => {
+        const parts = p.split('/');
+        return parts.length === 4 && parts[0] === 'skills' && parts[2] === slug && parts[3] === 'SKILL.md';
+      });
+      if (matches.length !== 1) return null;
+      const committed = execFileSync(
+        'git',
+        ['show', `${expectedSha}:${matches[0]}`],
+        { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+      );
+      return sha256Text(committed);
+    } catch {
+      return null;
+    }
+  }
   const skillsDir = path.join(repoRoot, 'skills');
   if (!existsSync(skillsDir)) return null;
   for (const cat of readdirSync(skillsDir, { withFileTypes: true })) {
     if (!cat.isDirectory()) continue;
     const candidate = path.join(skillsDir, cat.name, slug, 'SKILL.md');
     if (existsSync(candidate)) {
-      if (existsSync(path.join(repoRoot, '.git')) && /^[0-9a-f]{40}$/i.test(expectedSha)) {
-        try {
-          const committed = execFileSync(
-            'git',
-            ['show', `${expectedSha}:skills/${cat.name}/${slug}/SKILL.md`],
-            { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
-          );
-          return sha256Text(committed);
-        } catch {
-          return null;
-        }
-      }
       return sha256Text(readFileSync(candidate, 'utf8'));
     }
   }
@@ -178,8 +205,12 @@ function loadExpectedTasks(repoRoot, expectedSha) {
 
 export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
-  const expectedSha = currentSha ?? readHeadSha(repoRoot);
-  const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
+  const hasGit = existsSync(path.join(repoRoot, '.git'));
+  const headSha = hasGit ? readHeadSha(repoRoot) : currentSha;
+  const expectedSha = hasGit ? headSha : (currentSha ?? 'untracked');
+  const shaMatchesHead = !hasGit || !currentSha || currentSha.toLowerCase() === headSha.toLowerCase();
+  const shaPinnedCheck = shaMatchesHead && /^[0-9a-f]{40}$/i.test(expectedSha ?? '');
+  const dirtyRepoInputs = hasGit ? hasDirtyRepoInputs(repoRoot) : false;
   const loadedTasks = loadExpectedTasks(repoRoot, expectedSha);
   const expectedTasks = loadedTasks?.tasks ?? null;
   const expectedTasksDigest = loadedTasks?.digest ?? null;
@@ -195,7 +226,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
         hasRepoBenchmarkReceipt = true;
       }
-      if (!shaPinnedCheck || !expectedTasks || !expectedTasksDigest) {
+      if (!shaPinnedCheck || dirtyRepoInputs || !expectedTasks || !expectedTasksDigest) {
         continue;
       }
       const isComplete = doc?.status === 'COMPLETED';

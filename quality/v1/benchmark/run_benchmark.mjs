@@ -187,17 +187,34 @@ function findSkillLocation(repoRoot, slug) {
 }
 
 function findCommittedSkillText(repoRoot, slug, commitSha) {
-  const { absPath, relGitPath } = findSkillLocation(repoRoot, slug);
+  if (!/^[a-z0-9-]+$/.test(String(slug ?? ''))) {
+    throw new Error(`Invalid skill slug: ${slug}`);
+  }
   if (existsSync(path.join(repoRoot, '.git'))) {
     if (!commitSha || !/^[0-9a-f]{40}$/i.test(commitSha)) {
       throw new Error(`Committed skill read requires 40-hex commit SHA for git repo, got "${commitSha}"`);
     }
-    return execFileSync('git', ['show', `${commitSha}:${relGitPath}`], {
+    const files = execFileSync(
+      'git',
+      ['ls-tree', '-r', '--name-only', commitSha, '--', 'skills'],
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+    )
+      .split(/\r?\n/)
+      .filter(Boolean);
+    const matches = files.filter((p) => {
+      const parts = p.split('/');
+      return parts.length === 4 && parts[0] === 'skills' && parts[2] === slug && parts[3] === 'SKILL.md';
+    });
+    if (matches.length !== 1) {
+      throw new Error(`Committed SKILL.md not uniquely found in git tree at ${commitSha} for slug: ${slug}`);
+    }
+    return execFileSync('git', ['show', `${commitSha}:${matches[0]}`], {
       cwd: repoRoot,
       encoding: 'utf8',
       maxBuffer: 4 * 1024 * 1024,
     });
   }
+  const { absPath } = findSkillLocation(repoRoot, slug);
   return readFileSync(absPath, 'utf8');
 }
 
@@ -329,7 +346,14 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
   if (!Number.isInteger(reps) || reps < 1 || reps > 10) {
     throw new Error(`Invalid --reps "${reps}". Expected an integer between 1 and 10.`);
   }
-  const allTasks = loadTasks(tasksPath);
+  let commitSha = 'unknown';
+  try { commitSha = execSync('git rev-parse HEAD', { cwd: root, encoding: 'utf8' }).trim(); } catch {}
+  const dirtyWorktree = hasDirtyBenchmarkInputs(root);
+  const usingDefaultTasks = path.resolve(tasksPath) === path.resolve(DEFAULT_TASKS_PATH) && existsSync(path.join(root, '.git'));
+  const tasksRaw = usingDefaultTasks ? readCommittedTasksManifest(root, commitSha) : readFileSync(tasksPath, 'utf8');
+  const allTasks = usingDefaultTasks ? parseStrictTasksJsonl(tasksRaw) : loadTasks(tasksPath);
+  const tasksDigest = usingDefaultTasks ? sha256Text(tasksRaw) : null;
+  const skillDigests = {};
   const selected = [];
   // Pick a representative balanced sample across domains and kinds up to `limit`
   const byDomain = new Map();
@@ -350,9 +374,6 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
     idx += 1;
   }
 
-  let commitSha = 'unknown';
-  try { commitSha = execSync('git rev-parse HEAD', { cwd: root, encoding: 'utf8' }).trim(); } catch {}
-
   const baselineResults = [];
   const skillResults = [];
   const taskPairs = [];
@@ -360,6 +381,7 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
 
   for (const task of selected) {
     const skillText = findCommittedSkillText(root, task.target_skill, commitSha);
+    skillDigests[task.target_skill] = sha256Text(skillText);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
 
     for (let rep = 1; rep <= reps; rep += 1) {
@@ -422,9 +444,12 @@ export function runClaudeCliMode({ limit = 8, reps = 1, outPath = null, tasksPat
     mode: 'claude-cli',
     repo: 'frankxai/skills',
     commit_sha: commitSha,
+    dirty_worktree: dirtyWorktree,
+    tasks_digest: tasksDigest,
+    skill_digests: skillDigests,
     generated_at: new Date().toISOString(),
     model: detectedModel ?? 'unknown',
-    status: anyCliError ? 'PARTIAL_OR_FAILED_CLI' : 'COMPLETED_PILOT',
+    status: anyCliError || dirtyWorktree ? 'PARTIAL_OR_FAILED_CLI' : 'COMPLETED_PILOT',
     sample_size: selected.length,
     repetitions: reps,
     total_benchmark_tasks: allTasks.length,

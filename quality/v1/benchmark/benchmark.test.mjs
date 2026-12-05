@@ -575,14 +575,18 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
     writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(cleanGitRun), 'utf8');
     assert.equal(collectBenchmarkedSkills(gitTmp, committedHead).benchmarkedSkills.has(task0.target_skill), true);
 
-    // Mismatched explicit commitSha fails closed
+    // Calling collectBenchmarkedSkills with a SHA different from repo HEAD fails closed
+    assert.equal(collectBenchmarkedSkills(gitTmp, '4'.repeat(40)).benchmarkedSkills.size, 0);
+
+    // Mismatched explicit commitSha fails closed in runner
     await assert.rejects(
       () => runJudgedComparison({ execProvider: execArms, judgeProvider: openaiJudge, reps: 1, repoRoot: gitTmp, commitSha: '4'.repeat(40) }),
       /does not match repo HEAD/,
     );
 
-    // Working-tree modification to SKILL.md marks run INCOMPLETE/dirty AND keeps reading committed text, while forged dirty digest fails gate
+    // Working-tree modification to SKILL.md alone (without touching the valid receipt on disk!) blocks release credit AND fails runner cleanliness
     writeFileSync(path.join(skillDir, 'SKILL.md'), '# Uncommitted Local Edit\n', 'utf8');
+    assert.equal(collectBenchmarkedSkills(gitTmp, committedHead).benchmarkedSkills.size, 0);
     const dirtySkillRun = await runJudgedComparison({
       execProvider: execArms,
       judgeProvider: openaiJudge,
