@@ -123,20 +123,41 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         /^[0-9a-f]{40}$/i.test(doc.commit_sha) &&
         doc.commit_sha.toLowerCase() === expectedSha.toLowerCase();
       const results = Array.isArray(doc?.results) ? doc.results : [];
-      const rowsMatchManifest = results.every((r) => {
+      const reps = doc?.repetitions;
+      const hasValidReps = Number.isInteger(reps) && reps >= 1;
+      const seenPairs = new Set();
+      let allRowsMatchPairs = true;
+      for (const r of results) {
         const id = typeof r?.task_id === 'string' ? r.task_id : '';
         const skill = typeof r?.target_skill === 'string' ? r.target_skill : '';
-        return Boolean(id) && expectedTasks.get(id) === skill;
-      });
-      const seenTaskIds = new Set(results.map((r) => (typeof r?.task_id === 'string' ? r.task_id : '')).filter(Boolean));
-      const hasTotalCount = Number.isInteger(doc?.total_benchmark_tasks) && doc.total_benchmark_tasks >= expectedTasks.size;
-      const coversAllExpectedIds = [...expectedTasks.keys()].every((id) => seenTaskIds.has(id));
+        const rep = r?.rep;
+        if (
+          !id ||
+          expectedTasks.get(id) !== skill ||
+          !hasValidReps ||
+          !Number.isInteger(rep) ||
+          rep < 1 ||
+          rep > reps
+        ) {
+          allRowsMatchPairs = false;
+          break;
+        }
+        const pairKey = `${id}\0${rep}`;
+        if (seenPairs.has(pairKey)) {
+          allRowsMatchPairs = false;
+          break;
+        }
+        seenPairs.add(pairKey);
+      }
+      const noIncompleteFlag = doc?.incomplete_runs === undefined || doc.incomplete_runs === 0;
+      const expectedRowCount = hasValidReps ? expectedTasks.size * reps : -1;
       const coversSuite =
-        hasTotalCount &&
-        rowsMatchManifest &&
-        results.length >= doc.total_benchmark_tasks &&
-        seenTaskIds.size >= expectedTasks.size &&
-        coversAllExpectedIds;
+        noIncompleteFlag &&
+        hasValidReps &&
+        doc?.total_benchmark_tasks === expectedTasks.size &&
+        allRowsMatchPairs &&
+        results.length === expectedRowCount &&
+        seenPairs.size === expectedRowCount;
       const failuresRetained = results.every(
         (r) => hasValidArmEvidence(r.baseline) && hasValidArmEvidence(r.skill),
       );
