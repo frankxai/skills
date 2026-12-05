@@ -21,14 +21,15 @@ export async function runGitDiffSafe(repoRoot, requestedFile, { timeoutMs = 5000
   if (relCompareTarget !== relCompareRoot && !relCompareTarget.startsWith(relCompareRoot + path.sep)) {
     throw new Error('Symlink traversal outside repoRoot refused.');
   }
-  const rel = path.relative(rootReal, resolvedReal);
-  if (!rel) {
+  const rel = path.relative(rootReal, resolvedReal).split(path.sep).join('/');
+  if (!rel || rel.startsWith('..')) {
     throw new Error('Target file must be inside repoRoot.');
   }
   const { stdout } = await execFileAsync('git', ['diff', '--', rel], {
     cwd: rootReal,
     timeout: timeoutMs,
     maxBuffer: 512 * 1024,
+    env: { ...process.env, GIT_LITERAL_PATHSPECS: '1', GIT_NOGLOB_PATHSPECS: '1' },
   });
   return stdout;
 }

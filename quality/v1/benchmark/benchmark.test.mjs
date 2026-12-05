@@ -575,8 +575,24 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
     writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(cleanGitRun), 'utf8');
     assert.equal(collectBenchmarkedSkills(gitTmp, committedHead).benchmarkedSkills.has(task0.target_skill), true);
 
-    // Calling collectBenchmarkedSkills with a SHA different from repo HEAD fails closed
-    assert.equal(collectBenchmarkedSkills(gitTmp, '4'.repeat(40)).benchmarkedSkills.size, 0);
+    // Calling collectBenchmarkedSkills with a second real commit SHA pinned in a receipt fails closed when checkout HEAD is still committedHead
+    gitRun('checkout', '-b', 'second-rev');
+    writeFileSync(path.join(skillDir, 'SKILL.md'), '# Second Revision Skill\n', 'utf8');
+    gitRun('add', '.');
+    gitRun('commit', '-m', 'second commit');
+    const secondSha = gitRun('rev-parse', 'HEAD');
+    const secondShaRun = await runJudgedComparison({
+      execProvider: execArms,
+      judgeProvider: openaiJudge,
+      reps: 1,
+      repoRoot: gitTmp,
+      releaseCard: 'v1.0.0',
+      testCounts: { passed: 10, failed: 0 },
+    });
+    gitRun('checkout', '-');
+    writeFileSync(path.join(benchDir, 'second-sha-receipt.json'), JSON.stringify(secondShaRun), 'utf8');
+    assert.equal(collectBenchmarkedSkills(gitTmp, secondSha).benchmarkedSkills.size, 0);
+    rmSync(path.join(benchDir, 'second-sha-receipt.json'));
 
     // Mismatched explicit commitSha fails closed in runner
     await assert.rejects(
