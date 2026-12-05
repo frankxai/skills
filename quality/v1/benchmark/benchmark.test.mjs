@@ -256,10 +256,10 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
   assert.equal(malformed.delta_pp, null);
   assert.equal(malformed.baseline.n, 0);
   assert.equal(malformed.skill_enabled.n, 0);
-  assert.equal(malformed.results.baseline[0].ok, false);
-  assert.equal(malformed.results.baseline[0].judge_passed, null);
-  assert.equal(malformed.results.skill_enabled[0].ok, false);
-  assert.equal(malformed.results.skill_enabled[0].judge_passed, null);
+  assert.equal(malformed.results[0].baseline.ok, false);
+  assert.equal(malformed.results[0].baseline.judge_passed, null);
+  assert.equal(malformed.results[0].skill.ok, false);
+  assert.equal(malformed.results[0].skill.judge_passed, null);
 
   const failingBaselineExec = {
     name: 'mock-claude-failing-base',
@@ -277,7 +277,35 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
   assert.equal(partialExec.delta_pp, null);
   assert.equal(partialExec.baseline.n, 0);
   assert.equal(partialExec.skill_enabled.n, 0);
-  assert.equal(partialExec.results.baseline[0].ok, false);
+  assert.equal(partialExec.results[0].baseline.ok, false);
+
+  // Also verify completed output shape can feed directly into collectBenchmarkedSkills when release metadata is supplied
+  const headSha = '3'.repeat(40);
+  const fullRun = await runJudgedComparison({
+    tasks: [task0],
+    execProvider: execArms,
+    judgeProvider: openaiJudge,
+    reps: 1,
+    repoRoot: root,
+    commitSha: headSha,
+    releaseCard: 'v1.0.0',
+    testCounts: { passed: 10, failed: 0 },
+  });
+  assert.equal(fullRun.status, 'COMPLETED');
+  assert.equal(fullRun.commit_sha, headSha);
+  assert.equal(fullRun.results[0].task_id, task0.id);
+  assert.equal(fullRun.results[0].target_skill, task0.target_skill);
+  const gateTmp = mkdtempSync(path.join(os.tmpdir(), 'judged-gate-'));
+  try {
+    const benchDir = path.join(gateTmp, 'quality', 'v1', 'benchmark');
+    mkdirSync(benchDir, { recursive: true });
+    writeFileSync(path.join(benchDir, 'tasks.v1.jsonl'), `${JSON.stringify(task0)}\n`, 'utf8');
+    writeFileSync(path.join(benchDir, 'judged-receipt.json'), JSON.stringify(fullRun), 'utf8');
+    const ctx = collectBenchmarkedSkills(gateTmp, headSha);
+    assert.equal(ctx.benchmarkedSkills.has(task0.target_skill), true);
+  } finally {
+    rmSync(gateTmp, { recursive: true, force: true });
+  }
 
   const throwingProvider = {
     name: 'mock-throwing-judge',

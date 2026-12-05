@@ -442,6 +442,10 @@ export async function runJudgedComparison({
   judgeProvider,
   reps = 1,
   repoRoot = root,
+  commitSha = null,
+  releaseCard = null,
+  testCounts = null,
+  totalBenchmarkTasks = null,
 } = {}) {
   if (!execProvider?.invoke || !judgeProvider?.invoke) {
     throw new Error('Both execProvider and judgeProvider must supply invoke(prompt).');
@@ -451,6 +455,15 @@ export async function runJudgedComparison({
   }
   if (!Number.isInteger(reps) || reps < 1 || reps > 10) {
     throw new Error(`Invalid reps "${reps}". Expected 1..10.`);
+  }
+
+  let resolvedSha = commitSha;
+  if (!resolvedSha) {
+    try {
+      resolvedSha = execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+    } catch {
+      resolvedSha = 'untracked';
+    }
   }
 
   async function safeInvoke(provider, prompt) {
@@ -470,6 +483,7 @@ export async function runJudgedComparison({
 
   const baseResults = [];
   const skillResults = [];
+  const taskPairs = [];
   const completedBase = [];
   const completedSkill = [];
   let incompleteRuns = 0;
@@ -508,10 +522,13 @@ export async function runJudgedComparison({
       if (!pairComplete) incompleteRuns += 1;
       const baseJudge = hasValidJudge ? jParsed.baseline_pass : null;
       const skillJudge = hasValidJudge ? jParsed.skill_pass : null;
-      const baseRow = { task_id: task.id, rep, ok: pairComplete, passed: pairComplete && baseDet.passed && baseJudge === true, deterministic_passed: baseDet.passed, judge_passed: baseJudge, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null };
-      const skillRow = { task_id: task.id, rep, ok: pairComplete, passed: pairComplete && skillDet.passed && skillJudge === true, deterministic_passed: skillDet.passed, judge_passed: skillJudge, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null };
+      const baseFailures = [...baseDet.failures, ...(hasValidJudge ? (baseJudge ? [] : ['judge_failed']) : ['incomplete_or_invalid_judge'])];
+      const skillFailures = [...skillDet.failures, ...(hasValidJudge ? (skillJudge ? [] : ['judge_failed']) : ['incomplete_or_invalid_judge'])];
+      const baseRow = { task_id: task.id, rep, domain: task.domain, kind: task.kind, ok: pairComplete, passed: pairComplete && baseDet.passed && baseJudge === true, deterministic_passed: baseDet.passed, judge_passed: baseJudge, failures: baseFailures, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens ?? null, output_tokens: baseCall.output_tokens ?? null, cost_usd: baseCall.cost_usd ?? null };
+      const skillRow = { task_id: task.id, rep, domain: task.domain, kind: task.kind, target_skill: task.target_skill, ok: pairComplete, passed: pairComplete && skillDet.passed && skillJudge === true, deterministic_passed: skillDet.passed, judge_passed: skillJudge, failures: skillFailures, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens ?? null, output_tokens: skillCall.output_tokens ?? null, cost_usd: skillCall.cost_usd ?? null };
       baseResults.push(baseRow);
       skillResults.push(skillRow);
+      taskPairs.push({ task_id: task.id, rep, domain: task.domain, kind: task.kind, target_skill: task.target_skill, baseline: baseRow, skill: skillRow });
       if (pairComplete) {
         completedBase.push(baseRow);
         completedSkill.push(skillRow);
@@ -523,15 +540,23 @@ export async function runJudgedComparison({
   const status = incompleteRuns === 0 && completedBase.length > 0 ? 'COMPLETED' : 'INCOMPLETE';
   return {
     schema_version: '1.1.0',
+    mode: 'judged-comparison',
+    repo: 'frankxai/skills',
+    commit_sha: resolvedSha,
+    generated_at: new Date().toISOString(),
     status,
     incomplete_runs: incompleteRuns,
+    total_benchmark_tasks: totalBenchmarkTasks ?? tasks.length,
+    release_card: releaseCard,
+    test_counts: testCounts,
     exec_provider: execProvider.name,
     judge_provider: judgeProvider.name,
     repetitions: reps,
     baseline: baseSummary,
     skill_enabled: skillSummary,
     delta_pp: status === 'COMPLETED' && baseSummary.pass_rate !== null && skillSummary.pass_rate !== null ? Number(((skillSummary.pass_rate - baseSummary.pass_rate) * 100).toFixed(2)) : null,
-    results: { baseline: baseResults, skill_enabled: skillResults },
+    results: taskPairs,
+    arms: { baseline: baseResults, skill_enabled: skillResults },
   };
 }
 

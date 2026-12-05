@@ -64,9 +64,18 @@ function loadExpectedTasks(benchDir) {
       const trimmed = line.trim();
       if (!trimmed) continue;
       const row = JSON.parse(trimmed);
-      if (typeof row?.id === 'string' && row.id.trim() && typeof row?.target_skill === 'string' && row.target_skill.trim()) {
-        tasks.set(row.id.trim(), row.target_skill.trim());
+      if (
+        typeof row?.id !== 'string' ||
+        !row.id ||
+        row.id.trim() !== row.id ||
+        typeof row?.target_skill !== 'string' ||
+        !row.target_skill ||
+        row.target_skill.trim() !== row.target_skill ||
+        tasks.has(row.id)
+      ) {
+        return null;
       }
+      tasks.set(row.id, row.target_skill);
     }
   } catch {
     return null;
@@ -101,11 +110,11 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         doc.commit_sha.toLowerCase() === expectedSha.toLowerCase();
       const results = Array.isArray(doc?.results) ? doc.results : [];
       const rowsMatchManifest = results.every((r) => {
-        const id = typeof r?.task_id === 'string' ? r.task_id.trim() : '';
-        const skill = typeof r?.target_skill === 'string' ? r.target_skill.trim() : '';
+        const id = typeof r?.task_id === 'string' ? r.task_id : '';
+        const skill = typeof r?.target_skill === 'string' ? r.target_skill : '';
         return Boolean(id) && expectedTasks.get(id) === skill;
       });
-      const seenTaskIds = new Set(results.map((r) => (typeof r?.task_id === 'string' ? r.task_id.trim() : '')).filter(Boolean));
+      const seenTaskIds = new Set(results.map((r) => (typeof r?.task_id === 'string' ? r.task_id : '')).filter(Boolean));
       const hasTotalCount = Number.isInteger(doc?.total_benchmark_tasks) && doc.total_benchmark_tasks >= expectedTasks.size;
       const coversAllExpectedIds = [...expectedTasks.keys()].every((id) => seenTaskIds.has(id));
       const coversSuite =
@@ -133,8 +142,8 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       for (const [skillSlug, rows] of rowsBySkill) {
         const allOk = rows.every((r) => r.baseline?.ok === true && r.skill?.ok === true);
         const failuresRetained = rows.every((r) => r.skill?.passed === true || Array.isArray(r.skill?.failures));
-        const hasPassingSkillRow = rows.some((r) => r.skill?.passed === true);
-        if (allOk && failuresRetained && hasPassingSkillRow) {
+        const allSkillRowsPassed = rows.every((r) => r.skill?.passed === true);
+        if (allOk && failuresRetained && allSkillRowsPassed) {
           benchmarkedSkills.add(skillSlug);
         }
       }
