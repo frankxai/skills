@@ -55,6 +55,16 @@ function hasCleanTestCounts(counts) {
   );
 }
 
+function hasValidArmEvidence(arm) {
+  if (!arm || typeof arm !== 'object' || typeof arm.passed !== 'boolean') return false;
+  if (arm.passed === true) return true;
+  return (
+    Array.isArray(arm.failures) &&
+    arm.failures.length > 0 &&
+    arm.failures.every((msg) => typeof msg === 'string' && msg.trim().length > 0)
+  );
+}
+
 function loadExpectedTasks(benchDir) {
   const tasksFile = path.join(benchDir, 'tasks.v1.jsonl');
   if (!existsSync(tasksFile)) return null;
@@ -128,9 +138,7 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
         seenTaskIds.size >= expectedTasks.size &&
         coversAllExpectedIds;
       const failuresRetained = results.every(
-        (r) =>
-          (r.baseline?.passed === true || (Array.isArray(r.baseline?.failures) && r.baseline.failures.length > 0)) &&
-          (r.skill?.passed === true || (Array.isArray(r.skill?.failures) && r.skill.failures.length > 0)),
+        (r) => hasValidArmEvidence(r.baseline) && hasValidArmEvidence(r.skill),
       );
       if (
         !isComplete ||

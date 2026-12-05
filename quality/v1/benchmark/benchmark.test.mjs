@@ -182,7 +182,7 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       ],
     });
 
-    // Rejects receipt if a failing arm omits retained failures
+    // Rejects receipt if a failing arm omits retained failures or has non-boolean passed / non-string failures
     writeBenchReceipt('dropped-failures-receipt.json', {
       status: 'COMPLETED',
       commit_sha: headSha,
@@ -190,10 +190,66 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       test_counts: { passed: 36, failed: 0 },
       total_benchmark_tasks: 2,
       results: [
-        { task_id: 't-1', target_skill: 'dropped-failures-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
         { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
       ],
     });
+    writeBenchReceipt('malformed-arm-receipt.json', {
+      status: 'COMPLETED',
+      commit_sha: headSha,
+      release_card: 'v1.0.0',
+      test_counts: { passed: 36, failed: 0 },
+      total_benchmark_tasks: 2,
+      results: [
+        { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, failures: [null] }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
+      ],
+    });
+
+    // Ensure full-receipt alone credits verified-skill only when invalid receipts don't mask, and dropped-failures / malformed-arm receipts alone do not credit verified-skill
+    const isolatedDropRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-drop-'));
+    try {
+      mkdirSync(path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark'), { recursive: true });
+      writeFileSync(
+        path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'tasks.v1.jsonl'),
+        `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
+        'utf8',
+      );
+      writeFileSync(
+        path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'drop-receipt.json'),
+        JSON.stringify({
+          status: 'COMPLETED',
+          commit_sha: headSha,
+          release_card: 'v1.0.0',
+          test_counts: { passed: 36, failed: 0 },
+          total_benchmark_tasks: 2,
+          results: [
+            { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+            { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
+          ],
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      writeFileSync(
+        path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'drop-receipt.json'),
+        JSON.stringify({
+          status: 'COMPLETED',
+          commit_sha: headSha,
+          release_card: 'v1.0.0',
+          test_counts: { passed: 36, failed: 0 },
+          total_benchmark_tasks: 2,
+          results: [
+            { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, failures: [null] }, skill: { ok: true, passed: true, failures: [] } },
+            { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['missing check'] }, skill: { ok: true, passed: true, failures: [] } },
+          ],
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+    } finally {
+      rmSync(isolatedDropRoot, { recursive: true, force: true });
+    }
 
     // Rejects receipt if a task ID credits the wrong target_skill
     writeBenchReceipt('misattributed-receipt.json', {
@@ -212,12 +268,17 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
     assert.equal(pinnedCtx.benchmarkedSkills.has('verified-skill'), true);
     assert.equal(pinnedCtx.benchmarkedSkills.has('failing-skill'), false);
     assert.equal(pinnedCtx.benchmarkedSkills.has('spoofed-skill'), false);
-    assert.equal(pinnedCtx.benchmarkedSkills.has('dropped-failures-skill'), false);
 
     // Fails closed if tasks.v1.jsonl contains interior blank line or BOM
     writeFileSync(
       path.join(benchDir, 'tasks.v1.jsonl'),
       `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
+      'utf8',
+    );
+    assert.equal(collectBenchmarkedSkills(tmpRoot, headSha).benchmarkedSkills.size, 0);
+    writeFileSync(
+      path.join(benchDir, 'tasks.v1.jsonl'),
+      `\uFEFF${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
       'utf8',
     );
     assert.equal(collectBenchmarkedSkills(tmpRoot, headSha).benchmarkedSkills.size, 0);
