@@ -66,7 +66,9 @@ function hasValidArmEvidence(arm, requireJudgeFields = false) {
       if (arm.passed !== (arm.deterministic_passed && arm.judge_passed)) return false;
     }
   }
-  if (arm.passed === true) return true;
+  if (arm.passed === true) {
+    return Array.isArray(arm.failures) && arm.failures.length === 0;
+  }
   return (
     Array.isArray(arm.failures) &&
     arm.failures.length > 0 &&

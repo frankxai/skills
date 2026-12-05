@@ -322,6 +322,19 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // passed: true with non-empty failures array fails closed
+      writeFileSync(
+        dropReceiptFile,
+        JSON.stringify({
+          ...baseMeta,
+          results: [
+            { ...okRows[0], skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: true, failures: ['unexpected error'] } },
+            okRows[1],
+          ],
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
       // Same-family judge fails closed
       writeFileSync(
         dropReceiptFile,
