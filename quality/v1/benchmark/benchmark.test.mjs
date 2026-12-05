@@ -247,6 +247,22 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
         'utf8',
       );
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      writeFileSync(
+        path.join(isolatedDropRoot, 'quality', 'v1', 'benchmark', 'drop-receipt.json'),
+        JSON.stringify({
+          status: 'COMPLETED',
+          commit_sha: headSha,
+          release_card: 'v1.0.0',
+          test_counts: { passed: 36, failed: 0 },
+          total_benchmark_tasks: 2,
+          results: [
+            { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false, failures: ['x'] }, skill: { ok: true, passed: true, failures: [] } },
+            { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false, failures: ['timeout'] }, skill: { ok: false, passed: false, failures: ['timeout'] } },
+          ],
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
     } finally {
       rmSync(isolatedDropRoot, { recursive: true, force: true });
     }

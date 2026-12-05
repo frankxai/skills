@@ -56,7 +56,7 @@ function hasCleanTestCounts(counts) {
 }
 
 function hasValidArmEvidence(arm) {
-  if (!arm || typeof arm !== 'object' || typeof arm.passed !== 'boolean') return false;
+  if (!arm || typeof arm !== 'object' || arm.ok !== true || typeof arm.passed !== 'boolean') return false;
   if (arm.passed === true) return true;
   return (
     Array.isArray(arm.failures) &&
