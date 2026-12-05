@@ -55,10 +55,24 @@ function hasCleanTestCounts(counts) {
   );
 }
 
+function loadExpectedTaskIds(benchDir) {
+  const tasksFile = path.join(benchDir, 'tasks.v1.jsonl');
+  if (!existsSync(tasksFile)) return null;
+  const ids = new Set();
+  for (const line of readFileSync(tasksFile, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const row = JSON.parse(trimmed);
+    if (row?.id) ids.add(String(row.id));
+  }
+  return ids.size > 0 ? ids : null;
+}
+
 export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
   const benchDir = path.join(repoRoot, 'quality', 'v1', 'benchmark');
   const expectedSha = currentSha ?? readHeadSha(repoRoot);
   const shaPinnedCheck = /^[0-9a-f]{40}$/i.test(expectedSha);
+  const expectedTaskIds = loadExpectedTaskIds(benchDir);
   const benchmarkedSkills = new Set();
   let hasRepoBenchmarkReceipt = false;
   if (!existsSync(benchDir)) {
@@ -71,15 +85,27 @@ export function collectBenchmarkedSkills(repoRoot, currentSha = null) {
       if (typeof doc?.status === 'string' && doc.status.startsWith('COMPLETED')) {
         hasRepoBenchmarkReceipt = true;
       }
+      if (!shaPinnedCheck) {
+        continue;
+      }
       const isComplete = doc?.status === 'COMPLETED';
       const hasPinnedSha =
         typeof doc?.commit_sha === 'string' &&
         /^[0-9a-f]{40}$/i.test(doc.commit_sha) &&
-        (!shaPinnedCheck || doc.commit_sha.toLowerCase() === expectedSha.toLowerCase());
+        doc.commit_sha.toLowerCase() === expectedSha.toLowerCase();
       const results = Array.isArray(doc?.results) ? doc.results : [];
+      const allHaveTaskId = results.every((r) => typeof r?.task_id === 'string' && r.task_id.trim().length > 0);
+      const seenTaskIds = new Set(results.map((r) => (typeof r?.task_id === 'string' ? r.task_id.trim() : '')).filter(Boolean));
+      const hasTotalCount = Number.isInteger(doc?.total_benchmark_tasks) && doc.total_benchmark_tasks > 0;
+      const coversTaskIds = expectedTaskIds
+        ? doc.total_benchmark_tasks >= expectedTaskIds.size && [...expectedTaskIds].every((id) => seenTaskIds.has(id))
+        : seenTaskIds.size >= (doc?.total_benchmark_tasks ?? Infinity);
       const coversSuite =
-        results.length > 0 &&
-        (!Number.isInteger(doc?.total_benchmark_tasks) || results.length >= doc.total_benchmark_tasks);
+        hasTotalCount &&
+        allHaveTaskId &&
+        results.length >= doc.total_benchmark_tasks &&
+        seenTaskIds.size >= doc.total_benchmark_tasks &&
+        coversTaskIds;
       if (
         !isComplete ||
         !hasPinnedSha ||
@@ -140,9 +166,9 @@ export function auditSkill(skillDir, slug, repoRoot, benchmarkContext = null) {
   const hasInstallDocs = existsSync(path.join(repoRoot, 'README.md')) && validation.ok && validation.security.passed;
   const hasOwner = existsSync(path.join(repoRoot, 'SUPPORT.md')) && existsSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'));
   const releaseEvidenceStatus =
-    ablationStatus === 'passed' || ctx.benchmarkedSkills.has(slug)
+    ctx.benchmarkedSkills.has(slug)
       ? 'VERIFIED'
-      : ctx.hasRepoBenchmarkReceipt
+      : ablationStatus === 'passed' || ctx.hasRepoBenchmarkReceipt
         ? 'PARTIAL'
         : 'MISSING';
 

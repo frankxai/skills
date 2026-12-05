@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Standalone zero-dependency skill audit & two-arm ablation receipt gate.
 // Exit 0: audit passed. Exit 1: audit/gate failed. Exit 2: untrusted input or usage error.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE =
-  'usage: node audit-skill.mjs <skill-dir> [--receipt <path>] [--require-receipt] [--now <iso-date>] [--max-age-days 30] [--max-tokens 256] [--max-lines 500] [--json]';
+  'usage: node audit-skill.mjs <skill-dir> [--receipt <path>] [--pubkey <pem-path>] [--require-receipt] [--now <iso-date>] [--max-age-days 30] [--max-tokens 256] [--max-lines 500] [--json]';
 
 class Untrusted extends Error {}
 class UsageError extends Untrusted {}
@@ -71,6 +72,7 @@ function parseArgs(argv) {
   const opts = {
     skillDir: null,
     receipt: null,
+    pubkey: null,
     requireReceipt: false,
     now: null,
     maxAgeDays: 30,
@@ -92,6 +94,10 @@ function parseArgs(argv) {
       const val = argv[++i];
       if (!val) throw new UsageError('--receipt requires a file path');
       opts.receipt = val;
+    } else if (arg === '--pubkey') {
+      const val = argv[++i];
+      if (!val) throw new UsageError('--pubkey requires a PEM file path');
+      opts.pubkey = val;
     } else if (arg === '--now') {
       const val = argv[++i];
       if (!val) throw new UsageError('--now requires an ISO date');
@@ -193,21 +199,101 @@ export function loadAblationReceipt(file) {
   return { ...doc, _recordedAtMs: parsedTime.ms, _recordedAtIso: parsedTime.clean };
 }
 
-const SIGNATURE_TOKEN_RE = /^(?:(?:ed25519|sha256|hmac-sha256):)?[A-Za-z0-9+/_=-]{16,}$/;
+const HEX64_RE = /^[0-9a-f]{64}$/i;
 
-export function hasValidSignature(sig) {
-  if (typeof sig === 'string') return SIGNATURE_TOKEN_RE.test(sig.trim());
-  if (sig && typeof sig === 'object' && !Array.isArray(sig)) {
-    if (sig.algorithm !== undefined && (typeof sig.algorithm !== 'string' || !sig.algorithm.trim())) {
-      return false;
-    }
-    const token = sig.digest ?? sig.value ?? sig.signature;
-    return typeof token === 'string' && SIGNATURE_TOKEN_RE.test(token.trim());
-  }
-  return false;
+export function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(',')}]`;
+  const entries = Object.keys(value)
+    .sort()
+    .filter((k) => value[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`);
+  return `{${entries.join(',')}}`;
 }
 
-export function evaluateAblationReceipt(receipt, { nowMs = Date.now(), maxAgeDays = 30, requireSignature = false } = {}) {
+function receiptPayloadForVerify(receipt) {
+  const copy = { ...receipt };
+  delete copy.signature;
+  delete copy._recordedAtMs;
+  delete copy._recordedAtIso;
+  return copy;
+}
+
+function verifyEd25519(payloadBytes, publicKeyPem, sigToken, receiptKeyId) {
+  let keyObj;
+  try {
+    keyObj = crypto.createPublicKey(publicKeyPem);
+  } catch (err) {
+    return { status: 'invalid', reason: `invalid Ed25519 public key: ${err.message}` };
+  }
+  const cleanTok = String(sigToken ?? '').trim();
+  const sigBytes = Buffer.from(cleanTok, 'base64');
+  if (!cleanTok || sigBytes.length !== 64) {
+    return { status: 'invalid', reason: 'Ed25519 signature must decode to 64 bytes' };
+  }
+  if (receiptKeyId !== undefined) {
+    const spkiPem = keyObj.export({ type: 'spki', format: 'pem' }).toString('utf8');
+    const expectedKeyId = crypto.createHash('sha256').update(canonicalJson(spkiPem), 'utf8').digest('hex').slice(0, 16);
+    if (receiptKeyId !== expectedKeyId) {
+      return { status: 'invalid', reason: `receipt keyId mismatch (${receiptKeyId} !== ${expectedKeyId})` };
+    }
+  }
+  const ok = crypto.verify(null, payloadBytes, keyObj, sigBytes);
+  return ok ? { status: 'verified' } : { status: 'invalid', reason: 'Ed25519 signature verification failed' };
+}
+
+export function verifyReceiptSignature(receipt, { publicKeyPem = null } = {}) {
+  const sig = receipt?.signature;
+  if (sig === undefined || sig === null) {
+    return { status: 'unsigned', reason: 'ablation receipt has no signature' };
+  }
+
+  const payloadBytes = Buffer.from(canonicalJson(receiptPayloadForVerify(receipt)), 'utf8');
+
+  if (publicKeyPem) {
+    const sigToken =
+      typeof sig === 'string'
+        ? sig.trim()
+        : sig && typeof sig === 'object' && !Array.isArray(sig) && String(sig.algorithm ?? '').toLowerCase() === 'ed25519'
+          ? String(sig.signature ?? sig.value ?? '').trim()
+          : '';
+    if (!sigToken) {
+      return { status: 'invalid', reason: 'trusted public key provided but receipt lacks an Ed25519 signature' };
+    }
+    return verifyEd25519(payloadBytes, publicKeyPem, sigToken, receipt.keyId);
+  }
+
+  if (sig && typeof sig === 'object' && !Array.isArray(sig)) {
+    const alg = String(sig.algorithm ?? '').toLowerCase();
+    if (alg === 'sha256') {
+      const digest = typeof sig.digest === 'string' ? sig.digest.trim() : '';
+      if (!HEX64_RE.test(digest)) {
+        return { status: 'invalid', reason: 'sha256 signature digest must be 64 hex chars' };
+      }
+      const actual = crypto.createHash('sha256').update(payloadBytes).digest('hex');
+      if (actual !== digest.toLowerCase()) {
+        return { status: 'invalid', reason: 'receipt sha256 digest mismatch (tampered or stale payload)' };
+      }
+      return { status: 'verified' };
+    }
+    if (alg === 'ed25519') {
+      const embeddedPem = sig.publicKeyPem ?? receipt.publicKeyPem;
+      const sigToken = typeof (sig.signature ?? sig.value) === 'string' ? String(sig.signature ?? sig.value).trim() : '';
+      if (typeof embeddedPem !== 'string' || !embeddedPem.trim() || !sigToken) {
+        return { status: 'invalid', reason: 'ed25519 signature requires publicKeyPem and signature' };
+      }
+      return verifyEd25519(payloadBytes, embeddedPem, sigToken, receipt.keyId);
+    }
+    return { status: 'invalid', reason: `unsupported signature algorithm: ${sig.algorithm ?? 'missing'}` };
+  }
+
+  return { status: 'invalid', reason: 'signature is not verifiable without an algorithm digest or public key' };
+}
+
+export function evaluateAblationReceipt(
+  receipt,
+  { nowMs = Date.now(), maxAgeDays = 30, requireSignature = false, publicKeyPem = null } = {},
+) {
   const failures = [];
   const warnings = [];
   const delta = Number((receipt.treatmentPassRate - receipt.baselinePassRate).toFixed(4));
@@ -252,12 +338,18 @@ export function evaluateAblationReceipt(receipt, { nowMs = Date.now(), maxAgeDay
     });
   }
 
-  if (!hasValidSignature(receipt.signature)) {
+  const sigCheck = verifyReceiptSignature(receipt, { publicKeyPem });
+  if (sigCheck.status === 'invalid') {
+    failures.push({
+      code: 'ablation-signature-invalid',
+      message: sigCheck.reason,
+    });
+  } else if (sigCheck.status === 'unsigned') {
     const unsignedIssue = {
       code: 'ablation-unsigned',
       message: requireSignature
-        ? 'ablation receipt lacks a valid cryptographic signature (--require-receipt)'
-        : 'ablation receipt lacks a valid signature field',
+        ? 'ablation receipt lacks a verified signature (--require-receipt)'
+        : 'ablation receipt has no signature field',
     };
     if (requireSignature) failures.push(unsignedIssue);
     else warnings.push(unsignedIssue);
@@ -267,6 +359,7 @@ export function evaluateAblationReceipt(receipt, { nowMs = Date.now(), maxAgeDay
     pass: failures.length === 0,
     delta,
     ageDays,
+    signatureStatus: sigCheck.status,
     failures,
     warnings,
   };
@@ -407,6 +500,15 @@ export function auditSkill(skillDir, opts = {}) {
   const defaultReceipt = path.join(resolvedDir, 'receipts', 'ablation.receipt.json');
   const receiptPath = opts.receipt ? path.resolve(opts.receipt) : fs.existsSync(defaultReceipt) ? defaultReceipt : null;
 
+  let publicKeyPem = opts.publicKeyPem ?? null;
+  if (!publicKeyPem && opts.pubkey) {
+    try {
+      publicKeyPem = fs.readFileSync(path.resolve(opts.pubkey), 'utf8');
+    } catch (err) {
+      throw new Untrusted(`cannot read pubkey ${opts.pubkey}: ${err.code ?? err.message}`);
+    }
+  }
+
   let ablation = { status: 'not-yet-run', delta: null, ageDays: null };
   if (receiptPath) {
     const receipt = loadAblationReceipt(receiptPath);
@@ -414,6 +516,7 @@ export function auditSkill(skillDir, opts = {}) {
       nowMs,
       maxAgeDays,
       requireSignature: Boolean(opts.requireReceipt),
+      publicKeyPem,
     });
     ablation = {
       status: evalRes.pass ? 'pass' : 'fail',

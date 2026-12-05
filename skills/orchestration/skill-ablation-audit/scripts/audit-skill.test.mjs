@@ -1,10 +1,12 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canonicalJson } from './audit-skill.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, 'audit-skill.mjs');
@@ -43,7 +45,7 @@ function makeSkill({
 
 function writeReceipt(patch = {}) {
   const file = path.join(tmp, `receipt-${seq++}.json`);
-  const doc = {
+  const baseDoc = {
     schemaVersion: 1,
     skill: 'orchestration/demo',
     recordedAt: '2026-12-01T12:00:00Z',
@@ -52,10 +54,15 @@ function writeReceipt(patch = {}) {
     baselinePassRate: 0.5,
     treatmentPassRate: 0.9,
     securityCritical: 0,
-    signature: { algorithm: 'sha256', digest: 'a'.repeat(64) },
     ...patch,
   };
-  fs.writeFileSync(file, JSON.stringify(doc, null, 2), 'utf8');
+  if (!Object.prototype.hasOwnProperty.call(patch, 'signature')) {
+    const digest = crypto.createHash('sha256').update(canonicalJson(baseDoc), 'utf8').digest('hex');
+    baseDoc.signature = { algorithm: 'sha256', digest };
+  } else if (baseDoc.signature === undefined) {
+    delete baseDoc.signature;
+  }
+  fs.writeFileSync(file, JSON.stringify(baseDoc, null, 2), 'utf8');
   return file;
 }
 
@@ -149,7 +156,7 @@ test('fails on token budget (> 256) and body line budget (> 500)', () => {
   assert.match(r2.out, /body-lines-budget/);
 });
 
-test('fails with exit 1 when --require-receipt is passed without a receipt, or unsigned/placeholder signature, and exit 2 on malformed/missing receipt', () => {
+test('fails with exit 1 on --require-receipt when unsigned/tampered/wrong-key, and verifies Ed25519 receipts with --pubkey', () => {
   const dir = makeSkill();
   assert.equal(runAudit([dir, '--require-receipt', '--now', '2026-12-04']).code, 1);
 
@@ -161,7 +168,47 @@ test('fails with exit 1 when --require-receipt is passed without a receipt, or u
   const weakSigReceipt = writeReceipt({ signature: 'sig' });
   const rWeakSig = runAudit([dir, '--receipt', weakSigReceipt, '--require-receipt', '--now', '2026-12-04']);
   assert.equal(rWeakSig.code, 1);
-  assert.match(rWeakSig.out, /ablation-unsigned/);
+  assert.match(rWeakSig.out, /ablation-signature-invalid/);
+
+  const tamperedShaReceipt = writeReceipt({ signature: { algorithm: 'sha256', digest: 'a'.repeat(64) } });
+  const rTamperedSha = runAudit([dir, '--receipt', tamperedShaReceipt, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rTamperedSha.code, 1);
+  assert.match(rTamperedSha.out, /ablation-signature-invalid/);
+
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const otherPair = crypto.generateKeyPairSync('ed25519');
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString('utf8');
+  const wrongPubPem = otherPair.publicKey.export({ type: 'spki', format: 'pem' }).toString('utf8');
+  const pubFile = path.join(tmp, 'trusted.pub.pem');
+  const wrongPubFile = path.join(tmp, 'wrong.pub.pem');
+  fs.writeFileSync(pubFile, pubPem, 'utf8');
+  fs.writeFileSync(wrongPubFile, wrongPubPem, 'utf8');
+
+  const keyId = crypto.createHash('sha256').update(canonicalJson(pubPem), 'utf8').digest('hex').slice(0, 16);
+  const edPayload = {
+    schemaVersion: 1,
+    skill: 'orchestration/demo',
+    recordedAt: '2026-12-01T12:00:00Z',
+    makerModel: 'claude-sonnet-4-6',
+    graderModel: 'claude-opus-4-6',
+    baselinePassRate: 0.4,
+    treatmentPassRate: 0.9,
+    securityCritical: 0,
+    keyId,
+  };
+  const edSig = crypto.sign(null, Buffer.from(canonicalJson(edPayload), 'utf8'), privateKey).toString('base64');
+  const edReceipt = writeReceipt({ ...edPayload, signature: edSig });
+  const rEdOk = runAudit([dir, '--receipt', edReceipt, '--pubkey', pubFile, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rEdOk.code, 0, rEdOk.out);
+
+  const rWrongKey = runAudit([dir, '--receipt', edReceipt, '--pubkey', wrongPubFile, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rWrongKey.code, 1);
+  assert.match(rWrongKey.out, /ablation-signature-invalid/);
+
+  const tamperedEd = writeReceipt({ ...edPayload, treatmentPassRate: 0.99, signature: edSig });
+  const rTamperedEd = runAudit([dir, '--receipt', tamperedEd, '--pubkey', pubFile, '--require-receipt', '--now', '2026-12-04']);
+  assert.equal(rTamperedEd.code, 1);
+  assert.match(rTamperedEd.out, /ablation-signature-invalid/);
 
   const mismatchDelta = writeReceipt({ accuracyDelta: 0.99 });
   const rMismatch = runAudit([dir, '--receipt', mismatchDelta, '--now', '2026-12-04']);

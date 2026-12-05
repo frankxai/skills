@@ -455,6 +455,9 @@ export async function runJudgedComparison({
 
   const baseResults = [];
   const skillResults = [];
+  const completedBase = [];
+  const completedSkill = [];
+  let incompleteRuns = 0;
   for (const task of tasks) {
     const skillText = findSkillText(repoRoot, task.target_skill);
     const skillPrompt = `Follow the skill instructions below when answering the user task.\n\n<skill name="${task.target_skill}">\n${skillText}\n</skill>\n\nUser Task:\n${task.prompt}`;
@@ -464,38 +467,53 @@ export async function runJudgedComparison({
       const baseDet = baseCall.ok ? evaluateResponse(task, baseCall.text) : { passed: false, failures: [`error: ${baseCall.error}`] };
       const skillDet = skillCall.ok ? evaluateResponse(task, skillCall.text) : { passed: false, failures: [`error: ${skillCall.error}`] };
 
-      const judgePrompt = `Grade two candidate answers against this rubric strictly as JSON {"baseline_pass": boolean, "skill_pass": boolean}.\nRubric: ${task.rubric}\n\n[Candidate A]\n${baseCall.text}\n\n[Candidate B]\n${skillCall.text}`;
-      const jCall = await judgeProvider.invoke(judgePrompt);
       let jParsed = null;
-      if (jCall.ok) {
-        try {
-          const m = /\{[\s\S]*\}/.exec(jCall.text);
-          if (m) jParsed = JSON.parse(m[0]);
-        } catch {}
+      let hasValidJudge = false;
+      if (baseCall.ok && skillCall.ok) {
+        const judgePrompt = `Grade two candidate answers against this rubric strictly as JSON {"baseline_pass": boolean, "skill_pass": boolean}.\nRubric: ${task.rubric}\n\n[Candidate A]\n${baseCall.text}\n\n[Candidate B]\n${skillCall.text}`;
+        const jCall = await judgeProvider.invoke(judgePrompt);
+        if (jCall.ok) {
+          try {
+            const m = /\{[\s\S]*\}/.exec(jCall.text);
+            if (m) jParsed = JSON.parse(m[0]);
+          } catch {}
+        }
+        hasValidJudge =
+          Boolean(jCall.ok) &&
+          jParsed !== null &&
+          typeof jParsed === 'object' &&
+          !Array.isArray(jParsed) &&
+          typeof jParsed.baseline_pass === 'boolean' &&
+          typeof jParsed.skill_pass === 'boolean';
       }
-      const hasValidJudge =
-        Boolean(jCall.ok) &&
-        jParsed !== null &&
-        typeof jParsed === 'object' &&
-        !Array.isArray(jParsed) &&
-        typeof jParsed.baseline_pass === 'boolean' &&
-        typeof jParsed.skill_pass === 'boolean';
+
+      const pairComplete = Boolean(baseCall.ok) && Boolean(skillCall.ok) && hasValidJudge;
+      if (!pairComplete) incompleteRuns += 1;
       const baseJudge = hasValidJudge ? jParsed.baseline_pass : null;
       const skillJudge = hasValidJudge ? jParsed.skill_pass : null;
-      baseResults.push({ task_id: task.id, rep, ok: Boolean(baseCall.ok) && hasValidJudge, passed: baseDet.passed && baseJudge === true, deterministic_passed: baseDet.passed, judge_passed: baseJudge, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null });
-      skillResults.push({ task_id: task.id, rep, ok: Boolean(skillCall.ok) && hasValidJudge, passed: skillDet.passed && skillJudge === true, deterministic_passed: skillDet.passed, judge_passed: skillJudge, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null });
+      const baseRow = { task_id: task.id, rep, ok: pairComplete, passed: pairComplete && baseDet.passed && baseJudge === true, deterministic_passed: baseDet.passed, judge_passed: baseJudge, latency_ms: baseCall.latency_ms, input_tokens: baseCall.input_tokens, output_tokens: baseCall.output_tokens, cost_usd: baseCall.cost_usd ?? null };
+      const skillRow = { task_id: task.id, rep, ok: pairComplete, passed: pairComplete && skillDet.passed && skillJudge === true, deterministic_passed: skillDet.passed, judge_passed: skillJudge, latency_ms: skillCall.latency_ms, input_tokens: skillCall.input_tokens, output_tokens: skillCall.output_tokens, cost_usd: skillCall.cost_usd ?? null };
+      baseResults.push(baseRow);
+      skillResults.push(skillRow);
+      if (pairComplete) {
+        completedBase.push(baseRow);
+        completedSkill.push(skillRow);
+      }
     }
   }
-  const baseSummary = summarizeArm(baseResults);
-  const skillSummary = summarizeArm(skillResults);
+  const baseSummary = summarizeArm(completedBase);
+  const skillSummary = summarizeArm(completedSkill);
+  const status = incompleteRuns === 0 && completedBase.length > 0 ? 'COMPLETED' : 'INCOMPLETE';
   return {
     schema_version: '1.1.0',
+    status,
+    incomplete_runs: incompleteRuns,
     exec_provider: execProvider.name,
     judge_provider: judgeProvider.name,
     repetitions: reps,
     baseline: baseSummary,
     skill_enabled: skillSummary,
-    delta_pp: (baseSummary.pass_rate !== null && skillSummary.pass_rate !== null) ? Number(((skillSummary.pass_rate - baseSummary.pass_rate) * 100).toFixed(2)) : null,
+    delta_pp: status === 'COMPLETED' && baseSummary.pass_rate !== null && skillSummary.pass_rate !== null ? Number(((skillSummary.pass_rate - baseSummary.pass_rate) * 100).toFixed(2)) : null,
     results: { baseline: baseResults, skill_enabled: skillResults },
   };
 }

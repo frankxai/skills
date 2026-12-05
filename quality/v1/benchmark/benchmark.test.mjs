@@ -119,13 +119,19 @@ test('check_quality_standard audits all repo skills honestly via shared validato
   assert.equal(bySlug.get('agent-stop-conditions')?.criteria['12_versioned_release_evidence'], 'PARTIAL');
 });
 
-test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, release card, clean test counts, and passing skill rows', () => {
+test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, release card, clean test counts, full task IDs, and passing skill rows', () => {
   const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'bench-gate-'));
   try {
     const benchDir = path.join(tmpRoot, 'quality', 'v1', 'benchmark');
     mkdirSync(benchDir, { recursive: true });
     const headSha = '1'.repeat(40);
     const otherSha = '2'.repeat(40);
+
+    writeFileSync(
+      path.join(benchDir, 'tasks.v1.jsonl'),
+      `${JSON.stringify({ id: 't-1', target_skill: 'verified-skill' })}\n${JSON.stringify({ id: 't-2', target_skill: 'failing-skill' })}\n`,
+      'utf8',
+    );
 
     const writeBenchReceipt = (name, doc) =>
       writeFileSync(path.join(benchDir, name), JSON.stringify(doc, null, 2), 'utf8');
@@ -135,13 +141,34 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       commit_sha: otherSha,
       release_card: 'v1.0.0',
       test_counts: { passed: 10, failed: 0 },
-      total_benchmark_tasks: 1,
-      results: [{ target_skill: 'stale-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } }],
+      total_benchmark_tasks: 2,
+      results: [
+        { task_id: 't-1', target_skill: 'stale-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-2', target_skill: 'stale-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+      ],
     });
 
     const staleCtx = collectBenchmarkedSkills(tmpRoot, headSha);
     assert.equal(staleCtx.hasRepoBenchmarkReceipt, true);
     assert.equal(staleCtx.benchmarkedSkills.has('stale-skill'), false);
+
+    // Fails closed when HEAD SHA lookup fails ('untracked')
+    const untrackedCtx = collectBenchmarkedSkills(tmpRoot, 'untracked');
+    assert.equal(untrackedCtx.benchmarkedSkills.size, 0);
+
+    // Fails closed when task IDs from tasks.v1.jsonl are missing even if row count matches
+    writeBenchReceipt('missing-id-receipt.json', {
+      status: 'COMPLETED',
+      commit_sha: headSha,
+      release_card: 'v1.0.0',
+      test_counts: { passed: 36, failed: 0 },
+      total_benchmark_tasks: 2,
+      results: [
+        { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+      ],
+    });
+    assert.equal(collectBenchmarkedSkills(tmpRoot, headSha).benchmarkedSkills.has('verified-skill'), false);
 
     writeBenchReceipt('full-receipt.json', {
       status: 'COMPLETED',
@@ -150,8 +177,8 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       test_counts: { passed: 36, failed: 0 },
       total_benchmark_tasks: 2,
       results: [
-        { target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
-        { target_skill: 'failing-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: false, failures: ['missing check'] } },
+        { task_id: 't-1', target_skill: 'verified-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: true, failures: [] } },
+        { task_id: 't-2', target_skill: 'failing-skill', baseline: { ok: true, passed: false }, skill: { ok: true, passed: false, failures: ['missing check'] } },
       ],
     });
 
@@ -206,12 +233,33 @@ test('createApiProvider fails closed without keys and runJudgedComparison reject
     },
   };
   const malformed = await runJudgedComparison({ tasks: [task0], execProvider: execArms, judgeProvider: stringBoolJudge, reps: 1, repoRoot: root });
-  assert.equal(malformed.baseline.passed, 0);
-  assert.equal(malformed.skill_enabled.passed, 0);
+  assert.equal(malformed.status, 'INCOMPLETE');
+  assert.equal(malformed.incomplete_runs, 1);
+  assert.equal(malformed.delta_pp, null);
+  assert.equal(malformed.baseline.n, 0);
+  assert.equal(malformed.skill_enabled.n, 0);
   assert.equal(malformed.results.baseline[0].ok, false);
   assert.equal(malformed.results.baseline[0].judge_passed, null);
   assert.equal(malformed.results.skill_enabled[0].ok, false);
   assert.equal(malformed.results.skill_enabled[0].judge_passed, null);
+
+  const failingBaselineExec = {
+    name: 'mock-claude-failing-base',
+    family: 'anthropic',
+    async invoke(prompt) {
+      if (prompt.includes('<skill')) {
+        return { ok: true, text: "## Fixed\n```ts\nexecFile('git', ['diff', '--', file])\n```", latency_ms: 20 };
+      }
+      return { ok: false, error: 'timeout', text: '', latency_ms: 5000 };
+    },
+  };
+  const partialExec = await runJudgedComparison({ tasks: [task0], execProvider: failingBaselineExec, judgeProvider: openaiJudge, reps: 1, repoRoot: root });
+  assert.equal(partialExec.status, 'INCOMPLETE');
+  assert.equal(partialExec.incomplete_runs, 1);
+  assert.equal(partialExec.delta_pp, null);
+  assert.equal(partialExec.baseline.n, 0);
+  assert.equal(partialExec.skill_enabled.n, 0);
+  assert.equal(partialExec.results.baseline[0].ok, false);
 });
 
 test('runMultiHostProbes verifies Gemini CLI roundtrip and OpenCode/Hermes workspace layouts in sandbox', () => {

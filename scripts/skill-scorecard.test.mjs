@@ -1,10 +1,12 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canonicalJson } from '../skills/orchestration/skill-ablation-audit/scripts/audit-skill.mjs';
 import {
   buildScorecard,
   countEvalCases,
@@ -41,6 +43,11 @@ function addSkill(root, category, slug, { desc = 'Use when testing scorecard gen
   return dir;
 }
 
+function signReceiptDoc(doc) {
+  const digest = crypto.createHash('sha256').update(canonicalJson(doc), 'utf8').digest('hex');
+  return JSON.stringify({ ...doc, signature: { algorithm: 'sha256', digest } });
+}
+
 test('buildScorecard produces deterministic starlight.skills-scorecard.v1 output with test, eval, and receipt metrics', () => {
   const root = makeFixtureRoot();
   addSkill(root, 'orchestration', 'zeta-skill', {
@@ -53,7 +60,7 @@ test('buildScorecard produces deterministic starlight.skills-scorecard.v1 output
   });
   addSkill(root, 'context', 'alpha-skill', {
     files: {
-      'receipts/ablation.receipt.json': JSON.stringify({
+      'receipts/ablation.receipt.json': signReceiptDoc({
         schemaVersion: 1,
         skill: 'context/alpha-skill',
         recordedAt: new Date(Date.now() - 86_400_000).toISOString(),
@@ -62,7 +69,6 @@ test('buildScorecard produces deterministic starlight.skills-scorecard.v1 output
         baselinePassRate: 0.4,
         treatmentPassRate: 0.9,
         securityCritical: 0,
-        signature: { algorithm: 'sha256', digest: 'b'.repeat(64) },
       }),
     },
   });
@@ -128,6 +134,22 @@ test('inspectAblationReceipt handles unsigned, weak-sig, stale, self-graded, and
   });
   assert.equal(inspectAblationReceipt(unsigned, { nowMs }), 'unsigned');
 
+  const tampered = addSkill(root, 'tools', 'tampered', {
+    files: {
+      'receipts/ablation.receipt.json': JSON.stringify({
+        schemaVersion: 1,
+        recordedAt: freshIso,
+        makerModel: 'sonnet',
+        graderModel: 'opus',
+        baselinePassRate: 0.4,
+        treatmentPassRate: 0.8,
+        securityCritical: 0,
+        signature: { algorithm: 'sha256', digest: 'b'.repeat(64) },
+      }),
+    },
+  });
+  assert.equal(inspectAblationReceipt(tampered, { nowMs }), 'failed');
+
   const weakSig = addSkill(root, 'tools', 'weak-sig', {
     files: {
       'receipts/ablation.receipt.json': JSON.stringify({
@@ -142,7 +164,7 @@ test('inspectAblationReceipt handles unsigned, weak-sig, stale, self-graded, and
       }),
     },
   });
-  assert.equal(inspectAblationReceipt(weakSig, { nowMs }), 'unsigned');
+  assert.equal(inspectAblationReceipt(weakSig, { nowMs }), 'failed');
 
   const stale = addSkill(root, 'tools', 'stale', {
     files: {
