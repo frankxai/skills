@@ -303,6 +303,25 @@ test('collectBenchmarkedSkills requires pinned HEAD SHA, COMPLETED status, relea
       delete withoutGrading.judge_family;
       writeFileSync(dropReceiptFile, JSON.stringify(withoutGrading), 'utf8');
       assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // Omitting exec_family / judge_family fails closed even when provider names differ
+      const withoutFamilies = { ...baseMeta, results: okRows };
+      delete withoutFamilies.exec_family;
+      delete withoutFamilies.judge_family;
+      writeFileSync(dropReceiptFile, JSON.stringify(withoutFamilies), 'utf8');
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
+      // passed: true while judge_passed: false fails closed
+      writeFileSync(
+        dropReceiptFile,
+        JSON.stringify({
+          ...baseMeta,
+          results: [
+            { ...okRows[0], skill: { ok: true, passed: true, deterministic_passed: true, judge_passed: false, failures: [] } },
+            okRows[1],
+          ],
+        }),
+        'utf8',
+      );
+      assert.equal(collectBenchmarkedSkills(isolatedDropRoot, headSha).benchmarkedSkills.size, 0);
       // Same-family judge fails closed
       writeFileSync(
         dropReceiptFile,

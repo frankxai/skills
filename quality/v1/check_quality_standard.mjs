@@ -49,7 +49,7 @@ function hasCleanTestCounts(counts) {
       typeof counts === 'object' &&
       !Array.isArray(counts) &&
       Number.isInteger(counts.passed) &&
-      counts.passed >= 0 &&
+      counts.passed > 0 &&
       Number.isInteger(counts.failed) &&
       counts.failed === 0
   );
@@ -59,6 +59,12 @@ function hasValidArmEvidence(arm, requireJudgeFields = false) {
   if (!arm || typeof arm !== 'object' || arm.ok !== true || typeof arm.passed !== 'boolean') return false;
   if (requireJudgeFields) {
     if (typeof arm.deterministic_passed !== 'boolean' || typeof arm.judge_passed !== 'boolean') return false;
+    if (arm.passed !== (arm.deterministic_passed && arm.judge_passed)) return false;
+  } else {
+    if (arm.passed === true && (arm.deterministic_passed === false || arm.judge_passed === false)) return false;
+    if (typeof arm.deterministic_passed === 'boolean' && typeof arm.judge_passed === 'boolean') {
+      if (arm.passed !== (arm.deterministic_passed && arm.judge_passed)) return false;
+    }
   }
   if (arm.passed === true) return true;
   return (
@@ -84,11 +90,9 @@ function hasIndependentJudgeMetadata(doc) {
   if (typeof doc?.exec_provider !== 'string' || !doc.exec_provider.trim()) return false;
   if (typeof doc?.judge_provider !== 'string' || !doc.judge_provider.trim()) return false;
   if (doc.exec_provider.trim().toLowerCase() === doc.judge_provider.trim().toLowerCase()) return false;
-  if (doc?.exec_family !== undefined || doc?.judge_family !== undefined) {
-    if (typeof doc?.exec_family !== 'string' || !doc.exec_family.trim()) return false;
-    if (typeof doc?.judge_family !== 'string' || !doc.judge_family.trim()) return false;
-    if (doc.exec_family.trim().toLowerCase() === doc.judge_family.trim().toLowerCase()) return false;
-  }
+  if (typeof doc?.exec_family !== 'string' || !doc.exec_family.trim()) return false;
+  if (typeof doc?.judge_family !== 'string' || !doc.judge_family.trim()) return false;
+  if (doc.exec_family.trim().toLowerCase() === doc.judge_family.trim().toLowerCase()) return false;
   return true;
 }
 
